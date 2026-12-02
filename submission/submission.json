@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "BLC-P61: boosted-leaf, length-capped binary collimation at (T, S_C, Q) exponents (67/40, 49/40, 37/40)",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single BLC-P61 algorithm and parameter choice of proof.md (boosted-leaf, length-capped binary collimation sieve: leaves of a0 ~ (3/4)sqrt(n) qubits, one-bit length growth to the cap S ~ (49/40)sqrt(n), depth r ~ (37/40)sqrt(n), CRT-multiplier odd-part decoder, exact 2-adic parity steps, hard source cap; exhaustive search for n < 2^23) outputs the entire s with unconditional probability at least 1 - 2^-8 > 2/3 from independent ideal coset copies. On every execution branch, including failed merges, retries, discarded inputs and aborts, its total charged work satisfies, for n >= 2^23, T(N,s) <= c n^(7/2) 2^((67/40) sqrt n) with an absolute constant c, and, for the finitely many bit lengths n < 2^23 (exhaustive branch), T(N,s) = O(N n^4) <= O(2^n n^4), bounded by an absolute constant; hence for every N T(N,s) = O(n^(7/2) 2^((67/40) sqrt n)) with uniform bit-length envelope B_T(n) = n^(7/2) 2^((67/40) sqrt n), whose exact growth index is 1/2. All constants are absolute (independent of N, s and outcomes). This holds jointly with the other three resource bounds and the tolerance claim for the same execution.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -21,18 +21,47 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
+              "coefficient": "67/40",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
-          "nPower": "4",
+          "nPower": "7/2",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
+      "statement": "For every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single BLC-P61 algorithm and parameter choice of proof.md (boosted-leaf, length-capped binary collimation sieve: leaves of a0 ~ (3/4)sqrt(n) qubits, one-bit length growth to the cap S ~ (49/40)sqrt(n), depth r ~ (37/40)sqrt(n), CRT-multiplier odd-part decoder, exact 2-adic parity steps, hard source cap; exhaustive search for n < 2^23) outputs the entire s with unconditional probability at least 1 - 2^-8 > 2/3 from independent ideal coset copies. On every execution branch, including failed merges, retries, discarded inputs and aborts, its peak classical workspace satisfies, for n >= 2^23, S_C(N,s) <= c n^(3/2) 2^((49/40) sqrt n) bits with an absolute constant c, and, for n < 2^23 (exhaustive branch), S_C(N,s) = O(n^2), bounded by an absolute constant; hence for every N S_C(N,s) = O(n^(3/2) 2^((49/40) sqrt n)) with envelope B_C(n) = n^(3/2) 2^((49/40) sqrt n), whose exact growth index is 1/2. All constants are absolute (independent of N, s and outcomes). This holds jointly with the other three resource bounds and the tolerance claim for the same execution.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "49/40",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "3/2",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single BLC-P61 algorithm and parameter choice of proof.md (boosted-leaf, length-capped binary collimation sieve: leaves of a0 ~ (3/4)sqrt(n) qubits, one-bit length growth to the cap S ~ (49/40)sqrt(n), depth r ~ (37/40)sqrt(n), CRT-multiplier odd-part decoder, exact 2-adic parity steps, hard source cap; exhaustive search for n < 2^23) outputs the entire s with unconditional probability at least 1 - 2^-8 > 2/3 from independent ideal coset copies. On every execution branch, including failed merges, retries, discarded inputs and aborts, its peak quantum workspace satisfies S_Q(N,s) <= c n qubits for n >= 2^23 and S_Q(N,s) = O(n^2) for the finitely many n < 2^23 (exhaustive branch), hence S_Q(N,s) = O(n) for every N, with envelope B_Q(n) = n, whose exact growth index is 0. All constants are absolute (independent of N, s and outcomes). This holds jointly with the other three resource bounds and the tolerance claim for the same execution.",
       "score": {
         "numerator": "0",
         "denominator": "1"
@@ -49,65 +78,42 @@
         "bound": {
           "coefficient": "1",
           "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [
-            {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
-            }
-          ],
           "nPower": "1",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single BLC-P61 algorithm and parameter choice of proof.md (boosted-leaf, length-capped binary collimation sieve: leaves of a0 ~ (3/4)sqrt(n) qubits, one-bit length growth to the cap S ~ (49/40)sqrt(n), depth r ~ (37/40)sqrt(n), CRT-multiplier odd-part decoder, exact 2-adic parity steps, hard source cap; exhaustive search for n < 2^23) outputs the entire s with unconditional probability at least 1 - 2^-8 > 2/3 from independent ideal coset copies. On every execution branch, including failed merges, retries, discarded inputs and aborts, the total number Q(N,s) of fresh DCP source copies acquired, counting every discarded copy and every failed or aborted attempt, satisfies, for n >= 2^23, Q(N,s) <= Q_cap = 2^(r+2 lambda+29) <= c n^2 2^((37/40) sqrt n) (Q_cap and r, lambda as defined in proof.md Section 1, enforced as a hard cap), and, for the finitely many bit lengths n < 2^23 (exhaustive branch, no cap), Q(N,s) <= N(n+10) <= 2^n (n+10), bounded by an absolute constant; hence for every N Q(N,s) = O(n^2 2^((37/40) sqrt n)) with envelope B_samples(n) = n^2 2^((37/40) sqrt n), whose exact growth index is 1/2. All constants are absolute (independent of N, s and outcomes). This holds jointly with the other three resource bounds and the tolerance claim for the same execution.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "37/40",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "2",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same BLC-P61 algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability at least 1 - 2^-8 > 2/3 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
       "evidence": [
         "proof.md"
       ],
