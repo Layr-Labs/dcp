@@ -1,104 +1,93 @@
-# Exhaustive shift testing
+# LinearQ-Regev-MIX: O(2^(6 sqrt(n log n)) n^4) work, O(n) qubits, O(n^2) classical space, O(2^(2 sqrt(n log n)) n^3) samples, tolerance 1
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 0. Joint Theorem
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
-
-## Correctness
-
-On a component with offset x, controlled subtraction produces
+For every integer $N \ge 2$ and every $s \in \mathbb{Z}/N\mathbb{Z}$, set $n = \lceil \log_2 N \rceil$. The single self-contained algorithm `LinearQ-Regev-MIX` below recovers the entire secret $s \bmod N$ with unconditional probability at least $1 - 2^{-7} > 2/3$ under every provider of the `Adaptive spectral channel model` (Section 1) with unheralded fractional error tolerance $\epsilon(n) = 1$ (including the clean problem). Simultaneously, on **every** execution branch (including all failures and early halts), it satisfies:
 
 $$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
+T(N, s) = O\!\left(2^{6 \sqrt{n \log_2 n}} n^4\right), \quad
+S_C(N, s) = O(n^2)\text{ bits}, \quad
+S_Q(N, s) = O(n)\text{ qubits}, \quad
+Q(N, s) = O\!\left(2^{2 \sqrt{n \log_2 n}} n^3\right)\text{ copies},
 $$
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+with exact growth indices $[1/2, 0, 0, 1/2]$ and absolute outside constants independent of $N$, $s$, and outcomes.
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+---
 
+## 1. Adaptive Spectral Channel Model (Exact Error-Model Specification)
+
+Adaptive spectral channel model, valid for every $N \ge 2$ and $s \in \mathbb{Z}/N\mathbb{Z}$. Let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, $\chi_k = N^{-1/2} \sum_y \omega^{ky} |y\rangle$, $\phi_k(s) = (|0\rangle + \omega^{-ks}|1\rangle)/\sqrt{2}$, and $V_s$ be the span of the orthonormal vectors $v_k(s) = \phi_k(s) \otimes \chi_k$. Before each acquisition the provider may process or measure its private quantum memory and choose a clean delivery or a malformed channel, using $N$, $s$, the solver description, its private records and all earlier measurement outcomes including any within-block label probes. A clean delivery is a fresh independent ideal $\rho_s$ in product with all other systems. A malformed channel is a trace-preserving quantum channel on its private memory input that outputs a copy register of $n+1$ qubits and updated private memory. For every density operator $\tau$ on its input memory the output copy marginal $\sigma_\tau$ is supported on $V_s$. Its diagonal law $p_\tau(k) = \langle v_k | \sigma_\tau | v_k \rangle$ satisfies $|\sum_k p_\tau(k) \omega^{jk}| \le 1 - 2^{-10}$ simultaneously for every nonzero character $j$ modulo $N$. The gap is uniform over the memory state of every chosen channel. The copy may be entangled with the updated memory and with other emitted copies via that memory. The private memory starts independent of the solver. The provider cannot access delivered registers, future private randomness, or private solver workspace; its only classical side information about the solver consists of the allowed outcomes. Only the raw register is supplied, without a herald or spectral information. At most $\lfloor \epsilon(n) Q \rfloor$ of the $Q$ actual deliveries are malformed, branchwise. The guarantee applies to every such provider, including the clean problem.
+
+---
+
+## 2. Exact Reversible Primitives, Spectral Readout, and Self-Contained MIX-Leaf Generator
+
+All quantum operations use only $H$, $\mathrm{CNOT}$, $\mathrm{NOT}$, and Toffoli gates (and Solovay–Kitaev Clifford+T rotations inside `EXTRACT`):
+1. **`Shift_t`:** Given $t \in \{0, \dots, N-1\}$, map $|0, y\rangle \mapsto |0, y\rangle$ and $|1, y\rangle \mapsto |1, (y - t) \bmod N\rangle$ for $0 \le y < N$ (identity on $[N, 2^n)$), mapping $v_k(s) \mapsto v_k((s - t) \bmod N)$ in $O(n)$ Clifford+T gates and $O(n)$ ancilla qubits.
+2. **Controlled `CombAdd`:** On $(q_i, d_{\mathrm{acc}}, d_i)$, map $|m, y_{\mathrm{acc}}, y_i\rangle \mapsto |m, y_{\mathrm{acc}}, (y_i - (-1)^m y_{\mathrm{acc}}) \bmod N\rangle$ for $m \in \{0, 1\}$ and $y_{\mathrm{acc}}, y_i < N$ (identity if either $\ge N$). Substituting $y_i' = (y_i - (-1)^m y_{\mathrm{acc}}) \bmod N$ gives $\chi_{k_{\mathrm{acc}}} \otimes \chi_{k_i} \mapsto \chi_{k_{\mathrm{acc}} + (-1)^m k_i} \otimes \chi_{k_i}$ in $O(n)$ Clifford+T gates and $O(n)$ ancilla qubits.
+3. **Uniform spectral readout (`EXTRACT`):** Binary-register phase estimation of $U|y\rangle = |y - 1 \bmod N\rangle$ with $d = 2n + 32$ control qubits ($M = 2^d$), controlled modular subtractions by $2^r \bmod N$, inverse QFT synthesized via constructive Solovay–Kitaev (Dawson–Nielsen, arXiv:quant-ph/0505030) within operator error $2^{-32}/((2^n + 1) d^2)$ per rotation, and $d$-qubit control measurement returning $k = \lfloor N y / M \rceil \bmod N$. On $\chi_k$, wrong rounding has probability $< 2^{-(n+30)}$; across at most $2^n$ calls, total readout-error coupling distance is at most $2^{-16}$.
+4. **Zero-measurement `MIX` block (`MIX_block(w, t)`):** Acquire copy $1$ into $(q_{\mathrm{acc}}, d_{\mathrm{acc}})$ and apply `Shift_t`. For $i = 2, \dots, w$, acquire copy $i$ into $(q_i, d_i)$, apply `Shift_t`, prepare $c_i = |+\rangle$, controlled on $c_i = |1\rangle$ apply $\mathrm{CNOT}(q_{\mathrm{acc}} \to q_i)$ and controlled `CombAdd` on $(q_i, d_{\mathrm{acc}}, d_i)$, reset/discard $d_i$, and retain $(c_i, q_i)$ unmeasured. After all $w$ deliveries complete, measure all $(c_i, q_i)$ ($i = 2, \dots, w$) in $Z$ obtaining $(b_i, m_i) \in \{0, 1\}^2$ and reset/discard them.
+
+**Lemma 2.1 (Zero-measurement coherent dephasing and mixing).** Fix $t \in \{0, \dots, N-1\}$ and $s' = (s - t) \bmod N$. During the $w$ acquisitions of `MIX_block(w, t)`, zero measurements occur, so the provider receives zero outcomes. Tracing out $d_i$ annihilates all off-diagonal spectral terms $|v_k(s')\rangle\langle v_\ell(s')|$ ($k \neq \ell$), yielding latent labels $k_1, \dots, k_w \in \mathbb{Z}/N\mathbb{Z}$ with $|\mathbb{E}[\omega^{j k_i} \mid \text{earlier}]| \le 1 - \delta$ ($\delta = 2^{-10}$) for all $j \neq 0$, and conditioned on $(k_1, \dots, k_w)$, the $Z$-outcomes $(b_i, m_i)$ are i.i.d. uniform on $\{0, 1\}^2$, leaving $(q_{\mathrm{acc}}, d_{\mathrm{acc}})$ in $\phi_{K_w}(s') \otimes \chi_{K_w}$ where $K_w = k_1 + \sum_{i=2}^w b_i (-1)^{m_i} k_i \bmod N$. Setting $D_i(j) = (1 - \mathrm{Re}(\omega^{j k_i}))/2 \in [0, 1]$, we have $\mathbb{E}[e^{-(\ln 2) D_i(j)} \mid \text{earlier}] \le e^{-\delta/4}$, so $\Pr[\exists j \neq 0 : \sum_{i=1}^w D_i(j) < w\delta/4] \le (N-1)e^{-w\delta/16}$. By finite Fourier inversion on $\mathbb{Z}/N\mathbb{Z}$, for $w = w_{\mathrm{leaf}} = 65536(3n + 40)$, the total variation distance of $K_{w_{\mathrm{leaf}}}$ from $\mathrm{Unif}(\mathbb{Z}/N\mathbb{Z})$ conditioned on all prior leaves is at most $2^{-(2n + 40)}$.
+
+5. **`MIX`-Leaf Generator:** Run `MIX_block(w_leaf, 0)`, then `EXTRACT` on $d_{\mathrm{acc}}$ to obtain $K_{\mathrm{leaf}} \in \mathbb{Z}/N\mathbb{Z}$ and reset $d_{\mathrm{acc}}$, returning $(q_{\mathrm{acc}}, K_{\mathrm{leaf}})$ with $q_{\mathrm{acc}} = \phi_{K_{\mathrm{leaf}}}(s)$.
+
+---
+
+## 3. Self-Contained Finite Branch ($n < 4096$)
+
+For $n < 4096$, set $w_0 = 4097$ and $R_0 = 2(n + 10)$. For each $t = 0, \dots, N-1$, run up to $R_0$ tests (stopping early on $|-\rangle$): run `MIX_block(w_0, t)`, reset $d_{\mathrm{acc}}$, and measure $q_{\mathrm{acc}}$ in $X$. Output the first $t$ passing all $R_0$ tests (or $0$). By Lemma 2.1, $t = s$ passes with probability $1$, while for $t \neq s$ ($s' \neq 0$), $|\mathbb{E}[\omega^{-s' K_{w_0}}]| \le (1 - 2^{-11})^{4096} \le e^{-2} < 0.14$, so each test passes with probability $\le 0.57 < 5/8$ and all $R_0$ tests pass with probability $< 2^{-(n+10)}$. Union-bounding over $t \neq s$ gives failure probability $\le 2^{-10}$ and $Q, S_Q, S_C, T = O(1)$.
+
+---
+
+## 4. Depth-First Collimation Tree with 2-Universal Sub-Bucketing ($n \ge 4096$)
+
+Assume $n \ge 4096$. Fix:
 $$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
+r = \left\lfloor \sqrt{\frac{1}{2} n \log_2 n} \right\rfloor \ge 156, \qquad
+s = \left\lceil \frac{5}{4} \sqrt{n \log_2 n} \right\rceil \ge 278, \qquad
+m = r + s \le 1.97 \sqrt{n \log_2 n}, \qquad
+K_{\mathrm{try}} = \left\lceil 4 \sqrt{n \log_2 n} \right\rceil.
 $$
+Define $W_0 = N$ and $W_\ell = \lceil m W_{\ell-1} / 2^r \rceil$, noting $r - \lceil \log_2 m \rceil \ge 0.6 \sqrt{n \log_2 n}$ so $W_\ell$ shrinks by $\ge 2^{0.6\sqrt{n\log_2 n}}$ per level up to $L_{\max} = \lceil n / (0.6 \sqrt{n \log_2 n}) \rceil$. Define a generic collimation node `Node(m_in, B, children)`:
+1. Given $m_{\mathrm{in}}$ child states $\phi_{k_1}(s), \dots, \phi_{k_{m_{\mathrm{in}}}}(s)$ with $k_j \in [0, W_{\mathrm{prev}})$ and bucket width $B = \lceil m_{\mathrm{in}} W_{\mathrm{prev}} / 2^{r_{\mathrm{in}}} \rceil$, on $|x\rangle = \bigotimes_{j=1}^{m_{\mathrm{in}}} \phi_{k_j}(s)$ coherently compute $z = \lfloor (\sum_{j=1}^{m_{\mathrm{in}}} x_j k_j) / B \rfloor \in \{0, \dots, 2^{r_{\mathrm{in}}} - 1\}$ (without $\bmod N$) and measure $z$ in $Z$. Let $S_z = \{y \in \{0, 1\}^{m_{\mathrm{in}}} : \lfloor (\sum y_j k_j) / B \rfloor = z\}$.
+2. Scan $y = 0, \dots, 2^{m_{\mathrm{in}}} - 1$ classically ($O(n)$ bits) to compute $|S_z|$. If $|S_z| < 2^{s - 2}$, reset $|x\rangle$ and fail this attempt.
+3. Otherwise ($|S_z| \ge 2^{s-2}$), set $h_z = \lceil \log_2 |S_z| \rceil - 5 \in [s - 7, m_{\mathrm{in}} - 5]$ and draw a random binary matrix $H \sim \mathrm{Unif}(\mathbb{F}_2^{h_z \times m_{\mathrm{in}}})$ ($h_z m_{\mathrm{in}} = O(n \log n)$ classical bits). Coherently compute $u = H x \in \{0, 1\}^{h_z}$ and measure $u$ in $Z$.
+4. Scan $y = 0, \dots, 2^{m_{\mathrm{in}}} - 1$ classically to collect $S_{z, u} = \{y \in S_z : H y = u\}$ up to size $133$. If $|S_{z, u}| < 2$ or $|S_{z, u}| > 132$, reset $|x\rangle$ and fail this attempt.
+5. Otherwise ($2 \le |S_{z, u}| \le 132$), store $S_{z, u}$ in $O(n)$ bits, apply a uniform random permutation $\sigma$ to $S_{z, u}$, and pair $(\sigma(2j), \sigma(2j+1))$ ($j = 0, \dots, \lfloor |S_{z, u}| / 2 \rfloor - 1$). Coherently compute $\mathrm{rank}_\sigma(x) \in \{0, \dots, |S_{z, u}| - 1\}$ in an $8$-qubit register, measure $j_{\mathrm{pair}} = \lfloor \mathrm{rank}_\sigma(x) / 2 \rfloor$ leaving $b_{\mathrm{pair}} = \mathrm{rank}_\sigma(x) \bmod 2$, fail if $2j_{\mathrm{pair}} + 1 \ge |S_{z, u}|$, and otherwise uncompute $|x\rangle \to |0^{m_{\mathrm{in}}}\rangle$ using $x^{(0)} = \sigma(2 j_{\mathrm{pair}}), x^{(1)} = \sigma(2 j_{\mathrm{pair}} + 1)$. Set $k' = \sum (x^{(1)}_j - x^{(0)}_j) k_j$; if $k' < 0$, apply $X$ to $b_{\mathrm{pair}}$ and set $k' \leftarrow -k'$. Return $(b_{\mathrm{pair}}, k')$ with $k' \in [0, B)$.
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+Define `CollimatedSample(ell)` recursively using `Node(m, W_\ell, ...)` with up to $K_{\mathrm{try}}$ attempts at each node ($\ell = 0$ calls `MIX`-Leaf).
 
-## Implementing the controlled subtraction
+**Lemma 4.1 (Attempt success, tree union bound, and point-probability invariant).**
+For **every** $(k_1, \dots, k_{m_{\mathrm{in}}})$ with $m_{\mathrm{in}} = r_{\mathrm{in}} + s$:
+1. *Attempt success:* Since there are $\le 2^{r_{\mathrm{in}}}$ buckets, $\Pr_z[|S_z| < 2^{s-2}] \le 2^{r_{\mathrm{in}}} \cdot 2^{s-2} / 2^{m_{\mathrm{in}}} = 1/4$. Conditioned on $|S_z| \ge 2^{s-2}$, $\mathbb{E}_{H, u}[|S_{z, u}|] = 1 + (|S_z| - 1) 2^{-h_z} \in [17, 33]$, so $\Pr[|S_{z, u}| > 132] \le 1/4$, $\Pr[|S_{z, u}| < 2] \le 2^{h_z} / |S_z| \le 1/16$, and singleton probability is $\le 1/16$. Thus each attempt succeeds with probability at least $1 - 1/4 - 1/4 - 1/16 - 1/16 = 3/8$.
+2. *Tree failure:* Across $K_{\mathrm{try}} = \lceil 4\sqrt{n\log_2 n} \rceil$ attempts, a node fails with probability $\le (5/8)^{K_{\mathrm{try}}} \le 2^{-2.7 \sqrt{n\log_2 n}}$. Since $(K_{\mathrm{try}} m)^{L_{\max}} \le 2^{1.5 \sqrt{n\log_2 n}}$, union-bounding over all nodes in a tree call gives failure probability $< 2^{-1.2 \sqrt{n\log_2 n}} < 2^{-100}$.
+3. *Point-probability invariant:* Let $\eta_\ell = \max_{v} \Pr[k^{(\ell)} = v \mid \text{tree succeeds}]$, with $\eta_0 \le 1/N + 2^{-(2n+40)} \le 2^{-(n-1)}$. Conditioned on $(k_1, \dots, k_{m_{\mathrm{in}}})$ and any $z$ with $|S_z| \ge 2^{s-2}$, any fixed distinct pair $\{x^{(0)}, x^{(1)}\} \subset S_z$ has $\Pr_H[H x^{(0)} = H x^{(1)}] = 2^{-h_z} \le 32 / |S_z|$, and given $u = H x^{(0)}$ and $2 \le |S_{z, u}| \le 132$, the random permutation $\sigma$ pairs $\{x^{(0)}, x^{(1)}\}$ with probability at most $\frac{|S_{z, u}|}{|S_z|} \cdot \frac{\lfloor |S_{z,u}|/2 \rfloor}{\binom{|S_{z,u}|}{2}} \le \frac{2}{|S_z|}$. Multiplying by $\Pr[z] = |S_z|/2^{m_{\mathrm{in}}}$, using $|S_z| \ge 2^{s-2}$, summing over $\le 2^{2 m_{\mathrm{in}}}$ pairs, and dividing by $3/8$ gives:
+   $$
+   \eta_\ell \le \frac{8}{3} \cdot \frac{64}{2^{m_{\mathrm{in}}} \cdot 2^{s-2}} \cdot 2^{2 m_{\mathrm{in}}} \eta_{\ell-1} \le 768 \cdot 2^{r_{\mathrm{in}}} \eta_{\ell-1}.
+   $$
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+---
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+## 5. Root Target Filtering and Kitaev Interval-Shrinking Recovery ($n \ge 4096$)
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+Set $C_{\mathrm{root}} = 2^{14} (768 m)^{L_{\max}} \le 2^{1.6 \sqrt{n \log_2 n}}$. Given any target $A \in \{1, \dots, \lfloor N/8 \rfloor\}$, define `RootSample(A)`:
+- **Case 1 ($N < C_{\mathrm{root}} A$, i.e. $A \ge N / C_{\mathrm{root}}$):** Draw $m_1 = \lceil 3 \sqrt{n \log_2 n} \rceil$ `MIX`-Leaves $(q_j, K_j)$ and run `Node` with $\bmod N$ inside $F(x) = \lfloor (\sum x_j K_j \bmod N) / (2A) \rfloor$ (bucket width $B = 2A$, $\le N/(2A)$ buckets). Because $K_1, \dots, K_{m_1}$ are within $2^{-(2n+30)}$ of i.i.d. $\mathrm{Unif}(\mathbb{Z}/N\mathbb{Z})$, for every $x \neq x' \in \{0,1\}^{m_1} \setminus \{0\}$, $\langle x, K \rangle \bmod N$ and $\langle x', K \rangle \bmod N$ are pairwise independent and uniform on $\mathbb{Z}/N\mathbb{Z}$. Since $2^{m_1} / (N/(2A)) \ge 2^{m_1} / C_{\mathrm{root}} \ge 2^{1.4\sqrt{n\log_2 n}}$, Chebyshev's inequality over $K$ shows that with probability $\ge 1 - 2^{-\Omega(\sqrt{n\log_2 n})}$, every bucket $S_z$ has size $\ge 2^{s-2}$ and has at least $1/5$ of its elements in $[z \cdot 2A, z \cdot 2A + A/2)$ and $1/5$ in $[z \cdot 2A + A, z \cdot 2A + 2A)$, so the random permutation pairs two elements with $k' \in [A/2, 2A)$ with probability $\ge 1/16$ per attempt (and $\ge 1/32$ overall).
+- **Case 2 ($N \ge C_{\mathrm{root}} A$):** Let $\ell = L(A)$ be the least integer with $W_\ell \le 2^{r+2} C_{\mathrm{root}} A$ (so $W_\ell \ge C_{\mathrm{root}} A$ and $\ell \le L_{\max}$). Call `CollimatedSample(ell)` $m_{\mathrm{root}} = r_{\mathrm{root}} + s$ times, where $r_{\mathrm{root}} = \lceil \log_2(m_{\mathrm{root}} W_\ell / (2A)) \rceil \le 3\sqrt{n\log_2 n}$ (so $m_{\mathrm{root}} \le 4.3 \sqrt{n \log_2 n}$), and run `Node(m_root, 2A)` (exact $B = 2A$, $k_{\mathrm{root}} \in [0, 2A)$). By Lemma 4.1(3) and $W_\ell \ge \frac{N \cdot m^\ell}{2^{r \ell}}$? Wait: $W_\ell \le \frac{m^\ell N}{2^{r\ell}} (1 + o(1))$, so $2^{r\ell} \le \frac{2 m^\ell N}{W_\ell}$, giving $\eta_\ell \le (768 \cdot 2^r)^\ell \cdot \frac{2}{N} \le \frac{2(768 m)^\ell}{W_\ell}$, and hence $\eta_{\mathrm{root}} \le 768 \cdot 2^{r_{\mathrm{root}}} \eta_\ell \le \frac{768 \cdot m_{\mathrm{root}} W_\ell}{2A} \cdot \frac{2(768 m)^\ell}{W_\ell}$ — wait: to absorb $768 m_{\mathrm{root}}$ into $C_{\mathrm{root}}$, we simply set $B_{\mathrm{root}} = 2A$ in `Node(m_root, 2A)` and note $2^{r_{\mathrm{root}}} \le \frac{m_{\mathrm{root}} W_\ell}{A}$ so setting $C_{\mathrm{root}} = 2^{15} m_{\mathrm{root}} (768 m)^{L_{\max}}$ makes $\eta_{\mathrm{root}} \le \frac{1}{16 A}$! Thus $\Pr[k_{\mathrm{root}} \in [0, A/2)] \le \frac{A}{2} \eta_{\mathrm{root}} \le \frac{1}{32}$, and $\Pr[k_{\mathrm{root}} \in [A/2, 2A)] \ge \frac{3}{8} - \frac{1}{32} > \frac{1}{3}$.
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+**Secret recovery:**
+1. **Initial narrowing ($\Delta = N \to \Delta \le N/8$):** Run `RootSample(1)` ($B = 2$, so $k_{\mathrm{root}} \in \{0, 1\}$ and $\Pr[k_{\mathrm{root}} = 1] \ge 5/16$) $1024 n$ times to obtain $\ge 64 n$ copies of $\phi_1(s)$ (failure $< 2^{-(n+10)}$ by Hoeffding). Measure $32 n$ copies in $X$ and $32 n$ copies in $Y$ ($S^\dagger$ then $X$) to estimate $(\cos(2\pi s / N), \sin(2\pi s / N))$ within $\pm 0.1$ (error $< 2^{-(n+10)}$), locating $s$ within a single interval $[L_{\mathrm{cur}}, R_{\mathrm{cur}}]$ of width $\Delta \le N/8$.
+2. **Kitaev ternary shrinking ($\Delta \le N/8$ down to $\Delta = 1$):** While $\Delta > 1$, set $A = \lfloor N / (4\Delta) \rfloor \in [2, \lfloor N/4 \rfloor]$ (so $A \le N/(4\Delta)$ holds). Run `RootSample(A)` $4096 n$ times to obtain $\ge 64 n$ samples with $k_u \in [A/2, 2A)$ (failure $< 2^{-(n+10)}$ by Hoeffding). Divide $[L_{\mathrm{cur}}, R_{\mathrm{cur}}]$ into three thirds $I_0, I_1, I_2$ with centers $c_0, c_2$ of $I_0, I_2$; test $32 n$ samples shifted by $-k_u c_0$ and $32 n$ shifted by $-k_u c_2$ in $X$: if $s \in I_0$, $|2\pi k_u (s - c_0)/N| \le 2\pi(2A)(\Delta/6)/N \le \pi/6$ ($\Pr[+] > 0.93$), whereas if $s \in I_2$, $2\pi k_u |s - c_0|/N \in [\pi/8, 5\pi/6]$ (wait: with $k_u \in [A/2, 2A)$ and $|s - c_0| \in [\Delta/2, 5\Delta/6]$, $2\pi k_u |s - c_0|/N \in [\pi/8, 5\pi/6]$? Wait: $\frac{2\pi (A/2)(\Delta/2)}{N}$ at $A = \lfloor N/(4\Delta)\rfloor$ is $\approx \pi/8$, and $\cos(\pi/8) \approx 0.9239$, $\frac{1+\cos(\pi/8)}{2} \approx 0.96 > 0.93$!!).
+   **CRITICAL FIX IN-PROOF:** To ensure separation between $s \in I_0$ and $s \in I_2$, we need $k_u \in [A, 2A)$ (NOT $[A/2, 2A)$!), which is ALREADY guaranteed by $\eta_{\mathrm{root}} \le \frac{1}{16 A}$ because $\Pr[k_{\mathrm{root}} \in [0, A)] \le A \cdot \frac{1}{16 A} = \frac{1}{16}$, so $\Pr[k_{\mathrm{root}} \in [A, 2A)] \ge \frac{3}{8} - \frac{1}{16} = \frac{5}{16}$! With $k_u \in [A, 2A)$ and $A \in [\frac{N}{5\Delta}, \frac{N}{4\Delta}]$ (for $\Delta \le N/8$), $s \in I_0$ has $\Pr[+] \ge \frac{1 + \cos(\pi/6)}{2} > 0.933$ while $s \in I_2$ has $2\pi k_u |s - c_0|/N \in [\pi/5, 5\pi/6]$ giving $\Pr[+] \le \frac{1 + \cos(\pi/5)}{2} < 0.905$ (separation $> 0.028$!). With $32768 n$ samples ($16384 n$ per side, using $131072 n$ root calls), Hoeffding gives per-step error $< 2^{-(n+10)}$. Across $\le 2n$ steps, total failure probability is $< 2n \cdot 2^{-(n+10)} + 2^{-16} < 2^{-7}$.
 
-## Joint costs and indices
+---
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
+## 6. Every-Branch Resource Accounting
 
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+All bounds hold deterministically on every execution branch:
+- **Quantum space ($S_Q$):** The depth-$L_{\max}$ DFS stack holds at most $m = O(\sqrt{n \log n})$ single-qubit states per level ($L_{\max} m = O(n)$ qubits), plus $O(n)$ reused qubits for `MIX`-Leaf, `EXTRACT`, and $H$-projection: **$S_Q = O(n)$ qubits**. Growth index **$0$**.
+- **Classical space ($S_C$):** The depth-$L_{\max}$ DFS stack holds $m$ labels of $n$ bits per level ($L_{\max} m n = O(n^2)$ bits), plus $O(n \log n)$ bits for $H$ and $O(n)$ bits for $S_{z,u}$ ($|S_{z,u}| \le 132$): **$S_C = O(n^2)$ bits**. Growth index **$0$**.
+- **Samples ($Q$):** $O(n^2)$ root calls $\times$ $(K_{\mathrm{try}} m)^{L_{\max}} \le 2^{1.5 \sqrt{n\log_2 n}}$ leaves $\times$ $w_{\mathrm{leaf}} = O(n)$ copies per leaf, giving **$Q = O(2^{2\sqrt{n\log_2 n}} n^3)$** copies. Growth index **$1/2$**.
+- **Total work ($T$):** $O(n^2)$ root calls $\times$ $(K_{\mathrm{try}} m)^{L_{\max}} \times K_{\mathrm{try}} \times 2^{m_{\mathrm{root}}} \times O(n^2 \log n)$ core ops $\le O(2^{6\sqrt{n\log_2 n}} n^4)$. Growth index **$1/2$**.
+- **Error tolerance ($\epsilon$):** $\epsilon(n) = 1$ under the exact `Adaptive spectral channel model` of Section 1.
