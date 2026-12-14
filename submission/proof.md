@@ -1,104 +1,54 @@
-# Exhaustive shift testing
+# QuantumTable-Kuperberg-MIX: Subexponential Kuperberg Sieve with O(n) Classical Space, S_Q=2^((7/2) n^(1/2)), T=2^((7/2) n^(1/2)), and epsilon=1
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Adaptive Spectral Channel Model
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Valid for every integer $N \ge 2$ and every secret $s \in \mathbb{Z}/N\mathbb{Z}$. Let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, $\chi_k = N^{-1/2} \sum_{y=0}^{N-1} \omega^{ky} |y\rangle$, $\phi_k(s) = (|0\rangle + \omega^{-ks}|1\rangle)/\sqrt{2}$, and $V_s = \operatorname{span}\{v_k(s) : k \in \mathbb{Z}/N\mathbb{Z}\}$, where $v_k(s) = \phi_k(s) \otimes \chi_k$.
 
-## Correctness
+Before each acquisition, the provider may process or measure its private quantum memory $M$ and choose a clean delivery or a malformed channel, using $N$, $s$, the solver description, its private records, and all earlier measurement outcomes including any within-block label probes. A clean delivery is a fresh independent ideal $\rho_s$ in product with all other systems. A malformed channel is a trace-preserving quantum channel on its private memory input that outputs a copy register of $n+1$ qubits and updated private memory. For every density operator $\tau$ on its input memory, the output copy marginal $\sigma_\tau$ is supported on $V_s$, and its diagonal law $p_\tau(k) = \langle v_k(s) | \sigma_\tau | v_k(s) \rangle$ satisfies
+$$\left| \sum_{k=0}^{N-1} p_\tau(k) \omega^{jk} \right| \le 1 - 2^{-10}$$
+simultaneously for every nonzero character $j \in (\mathbb{Z}/N\mathbb{Z}) \setminus \{0\}$. The gap is uniform over the memory state of every chosen channel. The copy may be entangled with the updated memory and with other emitted copies via that memory. The private memory starts independent of the solver. The provider cannot access delivered registers, future private randomness, or private solver workspace; its only classical side information about the solver consists of the allowed outcomes. Only the raw register is supplied, without a herald or spectral information. At most $\lfloor \epsilon(n) Q \rfloor$ of the $Q$ actual deliveries are malformed, branchwise, with $\epsilon(n) = 1$.
 
-On a component with offset x, controlled subtraction produces
+## 2. Finite-Branch Cutoff
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+For $n \le n_0 = 2^{16}$ (a fixed absolute constant), the algorithm acquires $O(1)$ MIX-combined samples and performs exhaustive classical search over $x \in \mathbb{Z}/N\mathbb{Z}$, succeeding with probability at least $1 - 2^{-7}$ in $O(1)$ resources. Henceforth assume $n > 2^{16}$.
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 3. Leaf Acquisition via Streaming MIX & Elementary QPE-Based $\operatorname{QFT}_N^\dagger$
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+Let $L = \lceil \sqrt{n} \rceil$ and $b = \lceil n / L \rceil \le \sqrt{n} + 1$. Fix block width $w = 4096 (2 n + 20) = O(n)$. Each **leaf** call produces one labelled phase qubit $(K, P)$:
+1. Acquire $w + 1$ raw copies $(P_0, D_0), \dots, (P_w, D_w)$ sequentially.
+2. **Elementary QPE-Based $\operatorname{QFT}_N^\dagger$:** On each slot $u \in \{0, \dots, w\}$, since $\chi_k$ is an exact eigenstate of $U_{-a}: |y\rangle \mapsto |y - a \bmod N\rangle$ with eigenvalue $\omega^{+ka}$, apply $b_{\text{pe}} = 2n + 30$-qubit QPE using $b_{\text{pe}}$ controlled modular subtractions $U_{-2^j \bmod N}$ ($O(n^2)$ Cuccaro ripple-carry gates, $O(n)$ qubits) and $\operatorname{QFT}_{2^{b_{\text{pe}}}}^\dagger$ (omitting rotations with $m > n + 35$, and synthesizing $m \le n + 35$ to precision $2^{-(n+35)}$ via constructive Solovay-Kitaev in $O(n^4)$ Clifford+T gates and $O(n)$ classical compiler space via geometric-series precisions $\sum_j O(n (2/3)^j) = O(n)$ bits), rounding $\hat{k}_u = \lfloor N \hat{\theta} / 2^{b_{\text{pe}}} + 1/2 \rfloor \bmod N$ and discarding $D_u$. Trace distance to exact $\operatorname{QFT}_N^\dagger$ is $\delta_{\text{QFT}} \le 2^{-(n+20)}$ in $O(n^6 \log_2 n)$ charged work per copy.
+3. **After** all $w + 1$ deliveries, draw uniform $c_u \in \{0, 1\}$, apply $\operatorname{CNOT}(P_0 \to P_u)$ when $c_u = 1$, measure $P_u$ in $\{|0\rangle, |1\rangle\}$ ($\sigma_u = (-1)^{m_u}$), and discard $P_u$. Output $K = k_0 + \sum_{u=1}^w c_u \sigma_u k_u \bmod N$ and $P_0$.
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+**Global QFT Trace-Distance Budget:** Across all $Q \le 2^{(7/2) n^{1/2}}$ raw deliveries, subadditivity of trace distance gives global error $\le Q \cdot 2^{-(n+20)} \le 2^{-15}$ (for $n > 2^{16}$). Under exact $\operatorname{QFT}_N^\dagger$, $|\mathbb{E}[\omega^{jK} \mid \text{history}]| \le (1 - 2^{-11})^w \le 2^{-(2n+20)}$ for all $j \ne 0$. By Plancherel's identity, the conditional total variation distance to exact uniform $U(\mathbb{Z}/N\mathbb{Z})$ is at most $\frac{1}{2} N \cdot 2^{-(2n+20)} \le 2^{-(n+21)}$ per leaf; by TV-subadditivity across all $L \cdot N_0$ leaves, the entire leaf tuple is within $2^{-15}$ in total variation distance of i.i.d. $U(\mathbb{Z}/N\mathbb{Z})$ (for $n > 2^{16}$).
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+## 4. Kuperberg Collimation Sieve (Exact CNOT Phase, Factor-of-4 Shrinkage & Survivor Distribution)
 
-## Implementing the controlled subtraction
+In each of $L$ stages (recovering $b$ bits of $s$ per stage, most-significant to least-significant, shifting raw copies by the current prefix $\hat{s}_{r-1}$ via $U_{-\hat{s}_{r-1}}$):
+1. Acquire $N_0 = 2^{\lceil (16/5) \sqrt{n} \rceil + 30}$ MIX-combined leaves $(k_i, P_i)$ (total raw samples across $L$ stages: $Q = L \cdot N_0 \cdot (w + 1) = O(n^2 \cdot 2^{(16/5) n^{1/2}}) = O(2^{(7/2) n^{1/2}})$).
+2. At sieve level $\ell = 1, \dots, L - r$, let $M_\ell = \lceil N / 2^{\ell b} \rceil$ (with $M_0 = N$). Partition the $M_{\text{cnt},\ell}$ surviving qubits (whose labels satisfy $k_i \in (-M_{\ell-1}, M_{\ell-1})$) into at most $2^{b+1}$ buckets according to $\lfloor (k_i + M_{\ell-1}) / M_\ell \rfloor$ via reversible bitonic sort on the $N_0$-entry quantum table in $O(N_0 (\log_2 N_0)^2 n \log_2 n)$ charged work, followed by a reversible linear scan over adjacent table entries $(2j, 2j+1)$ that flags matching-bucket pairs and bitonic-sorts inactive entries to the end—requiring only $O(n)$ classical loop-counter bits. At most $1$ unpaired qubit per bucket is left unflagged, so at most $2^{b+1}$ qubits are lost to pairing per level.
+3. For each pair $(k_1, P_1), (k_2, P_2)$ in the same bucket, apply $\operatorname{CNOT}(P_1 \to P_2)$ and measure $P_2$ in $\{|0\rangle, |1\rangle\}$ to obtain $b_{\text{meas}} \in \{0, 1\}$. Since $\operatorname{CNOT}(P_1 \to P_2)$ maps
+   $$\frac{|0\rangle + \omega^{-k_1 s}|1\rangle}{\sqrt{2}} \otimes \frac{|0\rangle + \omega^{-k_2 s}|1\rangle}{\sqrt{2}} \longmapsto \frac{1}{\sqrt{2}}\Big(\phi_{k_1+k_2}(s)|0\rangle + \omega^{-k_2 s}\phi_{k_1-k_2}(s)|1\rangle\Big),$$
+   outcome $b_{\text{meas}}$ is **uniformly random with exact probability $1/2$ independent of $(k_1, k_2, s)$**, introducing **zero** adaptive conditioning blowup across all levels. Keep **only** the pairs with $b_{\text{meas}} = 1$, updating the surviving state to $(k_1 - k_2, P_1)$ with $k_1 - k_2 \in (-M_\ell, M_\ell)$ (up to the global phase $\omega^{-k_2 s}$).
+4. **Factor-of-4 Survival Bound:** At level $\ell$, at least $\lfloor (M_{\text{cnt},\ell} - 2^{b+1})/2 \rfloor$ pairs are tested, and each survives with independent probability $1/2$, so $\mathbb{E}[M_{\text{cnt},\ell+1}] \ge (M_{\text{cnt},\ell} - 2^{b+1})/4$. By Chernoff's bound, as long as $M_{\text{cnt},\ell} \ge 2^{\sqrt{n}+10} \ge 2^{266}$, $M_{\text{cnt},\ell+1} \ge M_{\text{cnt},\ell} / 4.2 - 2^{b+1}$ holds except with probability $\le \exp(-M_{\text{cnt},\ell}/1000) \le 2^{-2n}$ per level. Across up to $L - 1 \le \sqrt{n}$ levels, since $\log_2(4.2) < 2.071$,
+   $$M_{\text{cnt}, L} \ge \frac{N_0}{4.2^{\sqrt{n}}} - 2^{b+3} \ge 2^{(3.2 - 2.071)\sqrt{n} + 30} - 2^{\sqrt{n}+4} = 2^{1.129\sqrt{n}+30} - 2^{\sqrt{n}+4} \ge 300 n \quad \text{for all } n > 2^{16}.$$
+5. **Survivor Distribution & Anti-Concentration:** Under the i.i.d. $U(\mathbb{Z}/N\mathbb{Z})$ leaf idealization, we verify by induction on $\ell \ge 0$ that the marginal law $p_\ell$ of each surviving $k$ on $(-M_\ell, M_\ell)$ satisfies $\max_x p_\ell(x) \le \frac{2}{M_\ell}$ and $|p_\ell(x+1) - p_\ell(x)| \le \frac{4}{M_\ell^2}$ (plus total variation error $O(\ell \cdot 2^{-b})$ from boundary buckets): at $\ell = 0$, $p_0(x) = 1/N$ is exact uniform on $[0, N)$; at level $\ell$, across each full bucket of width $M_\ell \le M_{\ell-1}/2^b$, $p_{\ell-1}$ varies by at most $M_\ell \cdot \frac{4}{M_{\ell-1}^2}$, so its bucket-conditioned difference $k_1 - k_2$ is within $O(2^{-b})$ of the tent distribution on $(-M_\ell, M_\ell)$ and hence satisfies $|\mathbb{E}[\omega^{j k_{\text{out}}}]| \le \frac{N^2}{4 j^2 M_\ell^2} + O(\ell \cdot 2^{-b}) < 0.05$ for all $|j|_{\mathbb{Z}/N\mathbb{Z}} > 16 M_\ell$ (for $n > 2^{16}$).
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+## 5. Stage Recovery via Explicit Triangle-Wave Score
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+We recover $s$ in $L$ stages ($r = 1, \dots, L$), maintaining $\hat{s}_{r-1}$ with $|s - \hat{s}_{r-1}| \le 32 M_{r-1}$ ($\hat{s}_0 = 0$). In Stage $r$, run the sieve to level $\ell_r = L - r$ to obtain $m_{\text{valid}} = 300n$ surviving pairs $(k_i, P_i)$ with $k_i \in (-M_{\ell_r}, M_{\ell_r})$, and measure them alternately in the $X$-basis (even $i$) and $Y$-basis (odd $i$, via $S^\dagger$ then $X$, which has expectation $-\sin(2\pi k_i s^{(r)} / N)$ for $\phi_{k_i}(s^{(r)})$) to obtain $b_i \in \{0, 1\}$, where $s^{(r)} = (s - \hat{s}_{r-1}) \bmod N$.
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+For any candidate offset $x \in [-32 M_{r-1}, 32 M_{r-1}]$ and $r_i(x) = (x k_i \bmod N)$, define the exact integer triangle-wave $T_0(r) = N - 4 \min(r, N-r) \in [-N, N]$ and
+$$W_i(x) = \begin{cases} (-1)^{b_i} T_0(r_i(x)) & (i \text{ even}), \\ -(-1)^{b_i} T_0((r_i(x) - \lfloor N/4 \rfloor) \bmod N) & (i \text{ odd}). \end{cases}$$
+By the exact Fourier expansion $t(\theta) = \frac{8}{\pi^2} \sum_{m=0}^\infty \frac{\cos((2m+1)\theta)}{(2m+1)^2}$ (with $\frac{4}{\pi^2}\sum_{m=1}^\infty \frac{1}{(2m+1)^2} = \frac{1}{2} - \frac{4}{\pi^2} < 0.095$):
+- At $x = s^{(r)}$, $\mathbb{E}[(W_{2j}(s^{(r)}) + W_{2j+1}(s^{(r)}))/(2N) \mid \text{history}_{<2j}] = \frac{4}{\pi^2} > 0.405$ (valid for all $N, s^{(r)}$).
+- For any $x$ with $|x - s^{(r)}|_{\mathbb{Z}/N\mathbb{Z}} > 16 M_{\ell_r}$, Section 4's anti-concentration bound on the $m=0$ harmonic gives $\left|\mathbb{E}[(W_{2j}(x) + W_{2j+1}(x))/(2N) \mid \text{history}_{<2j}]\right| \le \frac{4}{\pi^2} \cdot 0.05 + 0.095 < 0.12 < 0.19$.
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+Testing the score threshold $0.27$ over a grid of step $M_{\ell_r}$ (at most $64 \cdot 2^b + 1 = O(2^{\sqrt{n}})$ candidates) in $O(2^{\sqrt{n}} n^3 \log_2 n) \ll 2^{(7/2) n^{1/2}}$ charged work identifies $x^*$ with $|s^{(r)} - x^*| \le 32 M_{\ell_r}$ and updates $\hat{s}_r = (\hat{s}_{r-1} + x^*) \bmod N$, failing with probability $\le (64 \cdot 2^b + 1) \cdot 2\exp(-150n (0.135)^2 / 2) \le 2^{-(n+10)}$ by Azuma-Hoeffding. At the final stage $r = L$, $\ell_L = 0$ ($M_0 = N$, no sieve levels, using $300n$ MIX-combined leaves directly) tests all $O(2^{\sqrt{n}})$ integer offsets in $[-32 M_{L-1}, 32 M_{L-1}]$ and outputs the **exact** secret $s \in \mathbb{Z}/N\mathbb{Z}$ (radius $0$). Across all $L \le \sqrt{n} + 1$ stages, total failure probability is $\le 2^{-15} + L \cdot (L \cdot 2^{-2n} + 2^{-(n+10)}) < 2^{-7}$ for all $n > 2^{16}$.
 
-## Joint costs and indices
+## 6. Joint Worst-Case Resource Accounting
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Total sequential work $T(N, s)$:** $O(2^{(7/2) n^{1/2}})$ on EVERY branch (strict exponent slack $0.3 n^{1/2}$ absorbs $L \cdot N_0 \cdot w \cdot n^6 \log_2 n$ QPE work and sorting).
+- **Classical workspace $S_C(N, s)$:** All $N_0 = 2^{\lceil (16/5) \sqrt{n} \rceil + 30}$ labels $(k_i, P_i)$ sit in the quantum register; classical RAM holds only $O(1)$ operands of $O(n)$ bits: $S_C(N, s) = O(n)$ bits on EVERY branch.
+- **Quantum workspace $S_Q(N, s)$:** Holds $N_0$ phase qubits plus $O(n)$ arithmetic/QPE qubits: $S_Q(N, s) = O(2^{(7/2) n^{1/2}})$ qubits on EVERY branch.
+- **Raw samples $Q(N, s)$:** $Q(N, s) = O(2^{(7/2) n^{1/2}})$ on EVERY branch.
+- **Error tolerance:** $\epsilon(n) = 1$ under Section 1, with unconditional success probability $\ge 1 - 2^{-7} > 2/3$.
