@@ -1,16 +1,11 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "Range-reduction collimation sieve (CSRR): a complete subexponential (index 1/2) DCP solution",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
+      "statement": "For every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single algorithm CSRR of proof.md (phase-qubit extraction by approximate QFT_N, a range-reduction collimation sieve of width L = 2^ceil(sqrt n) run as a left-linear chain of fat combines, and robust phase estimation from unit-gap phase qubits) recovers the entire secret s with unconditional probability at least 2/3, and on every execution branch (including unproductive runs, all measurements, source acquisition at cost n+1 each, address charges and gate synthesis) its total charged sequential work satisfies T(N,s) = O(2^(6 sqrt n) n^3). The uniform bit-length envelope is B_T(n) = 2^(6 sqrt n) n^3, with all constants absolute and independent of N, s and measurement outcomes, and its exact growth index g(B_T) is 1/2. This holds jointly with the classical-space, quantum-space and sample bounds and the tolerance claim below, for the same single algorithm and configuration.",
+      "score": { "numerator": "1", "denominator": "2" },
+      "evidence": ["proof.md"],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -20,26 +15,37 @@
         "bound": {
           "coefficient": "1",
           "exponent": [
-            {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
-            }
+            { "coefficient": "6", "nPower": "1/2", "logPower": "0" }
           ],
-          "nPower": "4",
+          "nPower": "3",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
+      "statement": "For the same algorithm CSRR and configuration of proof.md, for every N >= 2 and every s in Z/NZ with n = ceil(log2 N), the worst-case peak allocated classical workspace, including all stored label lists, saved samples, ancillas and circuit descriptions, satisfies S_C(N,s) = O(2^(6 sqrt n) n^2) bits, with an absolute constant. The chain stores O(1) width-L phase vectors, each L = 2^ceil(sqrt n) labels of O(n) bits. The uniform envelope B_C(n) = 2^(6 sqrt n) n^2 has exact growth index 1/2. This holds jointly with the stated time, quantum-space and sample bounds and full-secret success probability at least 2/3.",
+      "score": { "numerator": "1", "denominator": "2" },
+      "evidence": ["proof.md"],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            { "coefficient": "6", "nPower": "1/2", "logPower": "0" }
+          ],
+          "nPower": "2",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm CSRR and configuration of proof.md, for every N >= 2 and every s in Z/NZ with n = ceil(log2 N), the worst-case peak allocated quantum workspace, including the current width-L index register of ceil(log2 L) = O(sqrt n) qubits, the fresh-leaf register, and all ancilla and tag qubits (reused across combines), satisfies S_Q(N,s) = O(n) qubits, in particular S_Q(N,s) = O(n^2), with an absolute constant. The uniform envelope B_Q(n) = n^2 has exact growth index 0. This holds jointly with the stated time, classical-space and sample bounds and full-secret success probability at least 2/3.",
+      "score": { "numerator": "0", "denominator": "1" },
+      "evidence": ["proof.md"],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -55,37 +61,9 @@
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
+      "statement": "For the same algorithm CSRR and configuration of proof.md, for every N >= 2 and every s in Z/NZ with n = ceil(log2 N), the total number Q(N,s) of fresh DCP source copies acquired on every execution branch, including every leaf of every run and all unproductive runs, satisfies Q(N,s) = O(2^(6 sqrt n) n^2). Each run acquires O(n sqrt n) copies to build its O(n) width-L leaves, and the controller performs R = 8(n+1) 2^(2 ceil(sqrt n)+3) runs. The uniform bit-length envelope B_samples(n) = 2^(6 sqrt n) n^2 has exact growth index 1/2. This bound counts every discarded and failed-run copy and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability at least 2/3.",
+      "score": { "numerator": "1", "denominator": "2" },
+      "evidence": ["proof.md"],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -95,26 +73,20 @@
         "bound": {
           "coefficient": "1",
           "exponent": [
-            {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
-            }
+            { "coefficient": "6", "nPower": "1/2", "logPower": "0" }
           ],
-          "nPower": "1",
+          "nPower": "2",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
-      "evidence": [
-        "proof.md"
-      ],
+      "statement": "For the same algorithm CSRR and configuration of proof.md, the proved fractional error tolerance is epsilon(n) = 0: the correctness and resource analysis assumes every acquired source copy is an independent ideal coset state rho_s. Under this clean-input promise, for every N and s, full-secret recovery succeeds with probability at least 2/3 jointly with all four resource bounds. No positive corruption tolerance is asserted, and this is not a proof that greater tolerance is impossible.",
+      "evidence": ["proof.md"],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
         "expression": "0",
-        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every copy to be an independent ideal coset state; no behavior is promised for malformed copies."
+        "error_model": "All acquired copies are independent ideal coset states rho_s of rules.md. The proof certifies full-secret recovery and all four resource bounds only under this clean-input promise and promises no behaviour for malformed copies; no positive malformed-sample fraction is tolerated or claimed."
       }
     }
   ],

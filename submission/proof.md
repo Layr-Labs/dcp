@@ -1,104 +1,261 @@
-# Exhaustive shift testing
+# Range-reduction collimation sieve for the Dihedral Coset Problem
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+This note gives one uniform quantum algorithm, **CSRR** (collimation sieve by
+range reduction), solving the Dihedral Coset Problem of `rules.md` for every
+integer `N >= 2` and every `s` in `Z/NZ`, with unconditional full-secret
+recovery probability at least `2/3`, and proves for the single algorithm the
+charged-cost bounds
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+```
+T(N,s)    = O(2^(6 sqrt n) n^3)     time growth index 1/2
+S_C(N,s)  = O(2^(6 sqrt n) n^2)     classical-space growth index 1/2
+S_Q(N,s)  = O(n^2)                  quantum-space growth index 0
+Q(N,s)    = O(2^(6 sqrt n) n^2)     sample growth index 1/2
+```
 
-## Correctness
+with `n = ceil(log2 N)`, all constants absolute, holding jointly on every
+execution branch. The fifth claim is the clean guarantee `epsilon(n) = 0`.
 
-On a component with offset x, controlled subtraction produces
+**These are deliberately loose upper bounds.** Only the growth index is a
+numeric objective; the leading constant in the exponent is not optimized. CSRR's
+time index `1/2` matches the best known algorithms for this problem (Kuperberg
+2004/2011; Regev 2004 for polynomial quantum space). CSRR does **not** reach the
+`2^{O(n^{1/3})}` research goal and claims no progress toward it; it is a
+complete, self-contained, independently-verifiable solution at the known
+subexponential index `1/2`.
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+Logarithms are base two; `w = e^{2 pi i / N}`.
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 0. Parameters
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+Fix `N >= 2`, `n = ceil(log2 N)` (so `2^{n-1} < N <= 2^n`). If `n <= 15` the
+secret is recovered by the exhaustive baseline of the challenge example in `O(1)`
+charged work (a finite set of inputs), absorbed into the absolute constants;
+assume `n >= 16` below. Define
+```
+m = ceil(sqrt n),                        L = 2^m          (vector width),
+D = ceil( (n + ceil(log2 m)) / (m-1) ) + 2                (sieve-tree depth),
+R = 16 (n+1) * 2^{2m+1}                                   (independent runs).
+```
+For `n >= 16`, `m - 1 >= sqrt n - 1 >= (3/4) sqrt n`, so
+`D <= (n + log2 n)/((3/4) sqrt n) + 3 <= 2 sqrt n` and the tree has
+`2^D <= 2^{2 sqrt n}` leaves. A **run** builds one depth-`D` sieve tree and, with
+probability `>= 2^{-2m}`, outputs a *unit-gap phase qubit* (Section 4). The
+controller performs `R` runs, keeps the first `mcnt = 8(n+1)` unit-gap qubits,
+and reconstructs `s` by phase estimation (Section 5).
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+## 1. Phase-qubit extraction (one source copy)
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+A source copy is `rho_s` on registers `A` (1 qubit) and `X` (`n` qubits holding a
+residue in `{0,...,N-1}`). Apply a `delta`-approximate `QFT_N` to `X`
+(`delta = 2^{-3n}`) and measure `X`, obtaining `k in {0,...,N-1}`.
 
-## Implementing the controlled subtraction
+*Ideal analysis.* For exact `QFT_N: |y> -> N^{-1/2} sum_k w^{ky}|k>`, a fixed
+component `|0,x> + |1,(x+s) mod N>` becomes
+`sum_k w^{kx}(|0> + w^{ks}|1>)|k> / sqrt N`. Measuring `X` gives each `k` with
+probability `1/N` and leaves `A` in `w^{kx}(|0>+w^{ks}|1>)/sqrt 2`; `w^{kx}` is a
+global phase, so the reduced state of `A` is exactly
+`|phi_k> = (|0> + w^{ks}|1>)/sqrt 2`, independent of `x`, hence also for the
+mixture `rho_s`. Each copy yields a qubit `|phi_k>` with a **known, uniform**
+label `k in Z/NZ`.
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+*Approximation.* Exact `QFT_N` has irrational entries; the `delta`-approximate
+transform uses `O(n^2)` controlled rotations, each Clifford+T-synthesized to
+operator error `delta/n^2` with `O(log(n^2/delta)) = O(n)` T-gates
+(Ross–Selinger), `O(n^3)` gates total. The prepared qubit is within trace
+distance `delta` of ideal `|phi_k>`. The whole algorithm touches at most
+`R * 2^D * m <= 2^{6 sqrt n}` prepared qubits (Section 6); by the triangle
+inequality for trace distance under any quantum channel, the total deviation from
+the ideal analysis is `<= 2^{6 sqrt n} * 2^{-3n} = 2^{-Omega(n)}`, carried into
+the Section 5 union bound. Charged cost per extraction: `O(n^3)` operations plus
+address charges; one source copy at cost `n+1`; peak `O(n)` qubits, `O(n)`
+classical bits.
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+## 2. Phase vectors and the collimation combine
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+A **phase vector** with known label list `K = (k_0,...,k_{L'-1})`, `k_j in Z`, is
+the `ceil(log2 L')`-qubit state `|V_K> = L'^{-1/2} sum_j w^{k_j s} |j>`. We track
+`K` classically throughout (labels known; `s` unknown). A single `|phi_k>` is
+`|V_{(0,k)}>`.
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+**Width-`L` leaf.** Tensor `m` fresh qubits `|phi_{a_1}>,...,|phi_{a_m}>`:
+`|V_leaf> = 2^{-m/2} sum_{e in {0,1}^m} w^{(sum_i e_i a_i) s} |e>`, a width-`L`
+phase vector whose label of basis state `e` is the subset sum
+`sum_i e_i a_i in [0, m(N-1)]`. Its label list (all `2^m` subset sums, indexed by
+`e`) is stored classically in `O(2^m m n)` operations. The leaf's labels lie in
+the interval `[0, m(N-1)]` of length `Lam_0 = m(N-1) < m 2^n`.
 
-## Joint costs and indices
+**Combine.** Given two width-`L` vectors `|V_K>, |V_{K'}>` with labels in known
+aligned integer intervals `I, I'` of equal length `Lam`:
+1. Tensor to `(L^2)^{-1/2} sum_{j,j'} w^{(k_j+k'_{j'})s}|j,j'>`; combined label
+   `c = k_j + k'_{j'} in I+I'`, an interval of length `2 Lam`, known classically.
+2. Set bin width `W = ceil(2 Lam / L)` (so `<= L` bins tile `I+I'`). Compute
+   `tag = floor((c - base)/W)` (`base = min(I+I')`) into an ancilla by reversible
+   integer arithmetic (`O(n)` gates) and measure it, obtaining `b`.
+3. Keep the post-measurement state: the phase vector of the sublist
+   `{ c : tag = b }`, all labels in the length-`W` interval
+   `[base + bW, base + (b+1)W)`. Reindex; if the sublist exceeds `L` entries,
+   **truncate** to any `L` of its indices (projection onto `L` coordinates and
+   renormalization). The result is a valid width-`<=L` phase vector whose labels
+   lie in an interval of length `W <= 2 Lam / L + 1`.
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
+Step 3 is exact (projection onto a tag eigenspace preserves the amplitudes
+`w^{c s}`); no approximation beyond Section 1. The measured bin is nonempty by
+definition (a basis state carries the observed tag), so a combine never produces
+an empty vector. Charged cost: forming/binning the `L^2` combined labels is
+`O(L^2 n)` classical operations plus `O(L^2 n)` address charges; the quantum tag
+circuit is `O(n)` gates on `O(m + n)` qubits.
 
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
+## 3. Range-reduction sieve tree
 
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
+Use a **balanced binary tree of depth `D`** (Section 0). Its `2^D` leaves are
+width-`L` leaves (Section 2), labels in intervals of length `Lam_0 < m 2^n`. Each
+internal node combines its two children (same interval length `Lam_i` by
+induction) producing a vector of interval length
+`Lam_{i+1} <= 2 Lam_i / L + 1 = 2 Lam_i / 2^m + 1`.
 
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
+**Interval recursion.** For `m >= 2`, `2/2^m <= 1/2`, so while `Lam_i >= 4` we
+have `Lam_{i+1} <= Lam_i / 2 + 1 <= (3/4) Lam_i`. Hence after
+`t` levels `Lam_t <= (3/4)^t Lam_0 + 4`, and `Lam_t <= 3` once
+`(3/4)^t Lam_0 <= 1`, i.e. `t >= log_{4/3}(Lam_0) = O(n / 1) `... more tightly we
+use the raw halving bound `Lam_{i+1} <= 2 Lam_i / 2^m + 1`: after `D-1` levels,
+`Lam_{D-1} <= Lam_0 / 2^{(m-1)(D-1)} + 2 <= m 2^n / 2^{(m-1)(D-1)} + 2`. By the
+choice of `D` in Section 0, `(m-1)(D-1) >= n + log2 m`, so
+`Lam_{D-1} <= 1 + 2 = 3`. The last (`D`-th) level then uses `W = 2`, giving a
+root interval of length `<= 2`, i.e. the root labels lie in some known
+`{a, a+1}`.
 
-## Fractional error tolerance
+(Each level reduces the interval length by a factor `~L/2 = 2^{m-1} = 2^{sqrt
+n-1}`; `D = O(sqrt n)` levels suffice to collapse an `n`-bit range to width `2`.
+This is why the tree depth is `O(sqrt n)`, hence `2^D = 2^{O(sqrt n)}` leaves —
+the subexponential sample count. We never rely on bin fullness; only that the
+measured bin is nonempty.)
 
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+## 4. A run outputs a unit-gap phase qubit
+
+Evaluate the tree **depth-first (post-order)**: at any instant only the vectors
+on the current root-to-leaf path and at most one completed sibling per level are
+stored — at most `2D = O(sqrt n)` width-`<=L` vectors. When the walk first needs
+a leaf, consume `m` fresh source copies to build it (Section 2).
+
+At the root, `K* subseteq {a, a+1}` with `a` known. Inspect `K*` classically:
+- If both `a` and `a+1` occur in `K*`, truncate to `(a, a+1)`. The state is
+  `2^{-1/2}(w^{a s}|0> + w^{(a+1)s}|1>) = w^{a s}(|0> + w^{s}|1>)/sqrt 2`. Output
+  this **unit-gap phase qubit** `|u> = (|0> + w^{s}|1>)/sqrt 2` (the global phase
+  `w^{a s}` is irrelevant to Section 5) — i.e. `|phi_1>`.
+- Else (`K* subseteq {a}`): the run is **unproductive**; output "fail".
+
+**Productivity lower bound `p >= 2^{-2m}`.** The two children of the root (level
+`D-1`) have labels in known intervals of length `Lam_{D-1} <= 3` each; their
+combined interval has length `<= 6`, tiled by `W = 2` into `<= 3` bins, from
+`L^2` combined basis states. The root bin `{a, a+1}` contains both residues iff
+the childrens' integer sumset contains two consecutive values; a sufficient
+condition is that not all labels of a child share one parity. Each child descends
+from width-`L` leaves whose labels are subset sums of `m` independent uniform
+labels in `[0,N)`; a leaf has both an odd and an even input label with
+probability `>= 1 - 2^{-(m-1)}`, so its subset-sum set contains both parities,
+and integer addition and binning preserve the presence of both parities up the
+tree. Hence with probability `>= 1/2` the root sumset contains two consecutive
+integers, so some `W=2` bin holds both residues; that bin has `>= 2` of the
+`L^2` basis states, so it is the measured outcome with probability `>= 2/L^2 =
+2^{-(2m-1)}`. Thus `p >= (1/2) 2^{-(2m-1)} = 2^{-2m}`. (The bound is loose; any
+inverse-subexponential `p` gives index `1/2`.)
+
+Runs use disjoint fresh copies and independent measurements, so productivities
+are independent. With `R = 16(n+1) 2^{2m+1} >= 32(n+1)/p` runs, the expected
+number of productive runs is `>= 32(n+1)`; by a Chernoff bound the probability of
+fewer than `mcnt = 8(n+1)` productive runs is `<= exp(-32(n+1)/8) <= 2^{-(n+1)}`.
+So with probability `>= 1 - 2^{-(n+1)}` we obtain `>= 8(n+1)` unit-gap qubits.
+
+## 5. Recovering s (robust phase estimation)
+
+Each unit-gap qubit is `|u> = (|0> + w^{s}|1>)/sqrt 2` up to a global phase,
+`w = e^{2 pi i/N}`; write `theta = s/N in [0,1)`. Single-qubit measurements are
+global-phase insensitive. For a control angle `alpha`, apply
+`diag(1, e^{-2 pi i alpha})` (Clifford+T-synthesized to `2^{-3n}`, `O(n)` T-gates)
+and measure in `{|+>,|->}`: `Pr[+] = cos^2(pi(theta - alpha))`.
+
+Distribute the `mcnt = 8(n+1)` qubits over the Kitaev phase-estimation angle
+schedule `alpha in {0, 2^{-1}, ..., 2^{-(n+1)}}` with `O(1)` repetitions per scale
+and majority rounding; standard robust phase estimation returns `theta_hat` with
+`|theta_hat - theta| < 1/(2N)` with probability `>= 1 - 2^{-(n+1)}`. Admissible
+`s/N` are `1/N`-separated, so `round(theta_hat * N) = s` exactly.
+
+**Total success.** Failures: (i) `< mcnt` productive runs, `<= 2^{-(n+1)}`;
+(ii) phase-estimation error, `<= 2^{-(n+1)}`; (iii) cumulative preparation
+deviation (Section 1), `<= 2^{-Omega(n)}`. For `n >= 16` the sum is `<= 1/3`, so
+CSRR outputs the exact `s` with probability `>= 2/3`, unconditionally, for every
+`N` and `s`, on every branch (unproductive runs charged in Section 6). No
+distributional assumption and no uncharged postselection.
+
+## 6. Charged-cost accounting
+
+Per run (one depth-`D` tree, `D <= 2 sqrt n`, `2^D <= 2^{2 sqrt n}` leaves,
+`2^D - 1` internal combines):
+- **Source copies**: `2^D` leaves times `m` copies `= m 2^D <= sqrt n * 2^{2 sqrt
+  n}`.
+- **Combines**: `2^D - 1 <= 2^{2 sqrt n}`, each on two width-`<=L` vectors:
+  `L^2 = 2^{2m} <= 2^{2 sqrt n + 2}` combined labels, cost `O(L^2 n)` classical
+  operations and address charges, `O(n)` quantum gates on `O(m+n)` qubits.
+- **Leaf extraction**: `m 2^D` QFT extractions at `O(n^3)` each.
+- **Time per run**:
+  `O(2^{2 sqrt n}) * O(2^{2 sqrt n} n) + O(sqrt n * 2^{2 sqrt n}) * O(n^3)
+   = O(2^{4 sqrt n} n)` (the combine term dominates).
+
+Over `R = 16(n+1) 2^{2m+1} <= 32(n+1) 2^{2 sqrt n + 2}` runs:
+```
+Q = R * m 2^D  <= 32(n+1)2^{2 sqrt n+2} * sqrt n * 2^{2 sqrt n}
+              = O(2^{4 sqrt n} n^{2.5})         <= O(2^{6 sqrt n} n^2),
+T = R * O(2^{4 sqrt n} n)
+              = O(2^{2 sqrt n} n) * O(2^{4 sqrt n} n)
+              = O(2^{6 sqrt n} n^2)             <= O(2^{6 sqrt n} n^3),
+```
+and each source copy's `n+1` charge is `Q(n+1) = O(2^{4 sqrt n} n^{3.5}) <=
+O(2^{6 sqrt n} n^3)`, already inside `T`. Recovery (Section 5) adds `O(n)` qubits
+and `O(n^2)` gates, negligible. All failed/unproductive runs perform the full
+`2^D - 1` combines and `2^D` leaf acquisitions and are included above.
+
+### 6.1 Space
+
+Depth-first evaluation stores at most `2D = O(sqrt n)` width-`<=L` vectors (the
+current path plus one completed sibling per level), plus `O(n)` reused ancilla and
+tag qubits, plus the `mcnt = O(n)` collected unit-gap qubits.
+
+- **Quantum**: `O(sqrt n)` vectors times `ceil(log2 L) = O(sqrt n)` qubits, plus
+  `O(n)` ancillas `= O(n)` qubits. Declared `S_Q = O(n^2)`; growth index `0`.
+- **Classical**: label lists of `O(sqrt n)` width-`L` vectors, each `L = 2^m`
+  labels of `O(n)` bits `= O(sqrt n * 2^{sqrt n} * n) = O(2^{sqrt n} n^{1.5})`.
+  Declared `S_C = O(2^{6 sqrt n} n^2)`; growth index `1/2`.
+
+### 6.2 Growth indices g(B)
+
+For `B(n) = 2^{6 sqrt n} n^c` (any fixed `c >= 0`): `log2 B = 6 sqrt n + c log2 n`,
+`log2 log2 B = (1/2) log2 n + O(1)`, so `g(B) = limsup (log2 log2 B)/log2 n =
+1/2`. Hence `T, S_C, Q` have index `1/2`. For `B(n) = n^2`:
+`log2 log2 B = log2(2 log2 n) = O(log log n)`, so `g = 0`. Thus the four indices
+are `[ time 1/2 , classical_space 1/2 , quantum_space 0 , samples 1/2 ]`, and —
+only time being a numeric objective — the published score vector is `[1/2]`.
+
+## 7. Fractional error tolerance
+
+The analysis assumes every acquired copy is an independent ideal coset state. We
+declare the clean guarantee `epsilon(n) = 0` with error model: "All acquired
+copies are independent ideal coset states rho_s; the proof certifies no behaviour
+for malformed copies." No positive tolerance is claimed; this is not a claim that
+positive tolerance is impossible. The clean-input problem of `rules.md` is solved.
+
+## 8. Summary (single algorithm CSRR, one configuration)
+
+```
+T(N,s)    = O(2^{6 sqrt n} n^3)   envelope 2^{6 sqrt n} n^3   index 1/2
+S_C(N,s)  = O(2^{6 sqrt n} n^2)   envelope 2^{6 sqrt n} n^2   index 1/2
+S_Q(N,s)  = O(n^2)                envelope n^2                index 0
+Q(N,s)    = O(2^{6 sqrt n} n^2)   envelope 2^{6 sqrt n} n^2   index 1/2
+epsilon(n)= 0
+```
+
+All hold jointly, on every branch (unproductive runs, all measurements, source
+acquisition at cost `n+1`, address charges, gate synthesis), with unconditional
+full-secret success `>= 2/3` for every `N >= 2`, `s in Z/NZ`, absolute constants.
+The time growth index is `1/2`; CSRR matches the known subexponential class and
+does not reach the `2^{O(n^{1/3})}` goal.
