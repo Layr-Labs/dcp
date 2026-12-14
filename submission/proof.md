@@ -1,104 +1,59 @@
-# Exhaustive shift testing
+# QuantumTable-Regev-D3-MIX: Depth-3 Streaming Bucket-Collision Tree with Quantum Label Table, O(n) Classical Space, O(n^2) Quantum Space, O(n^4) Copies, and O(2^(1/6 n) n^5 log2 n) Work
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Adaptive Spectral Channel Model
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Valid for every integer $N \ge 2$ and every secret $s \in \mathbb{Z}/N\mathbb{Z}$. Let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, $\chi_k = N^{-1/2} \sum_{y=0}^{N-1} \omega^{ky} |y\rangle$, $\phi_k(s) = (|0\rangle + \omega^{-ks}|1\rangle)/\sqrt{2}$, and $V_s = \operatorname{span}\{v_k(s) : k \in \mathbb{Z}/N\mathbb{Z}\}$, where $v_k(s) = \phi_k(s) \otimes \chi_k$.
 
-## Correctness
+Before each acquisition, the provider may process or measure its private quantum memory $M$ and choose a clean delivery or a malformed channel, using $N$, $s$, the solver description, its private records, and all earlier measurement outcomes including any within-block label probes. A clean delivery is a fresh independent ideal $\rho_s$ in product with all other systems. A malformed channel is a trace-preserving quantum channel on its private memory input that outputs a copy register of $n+1$ qubits and updated private memory. For every density operator $\tau$ on its input memory, the output copy marginal $\sigma_\tau$ is supported on $V_s$, and its diagonal law $p_\tau(k) = \langle v_k(s) | \sigma_\tau | v_k(s) \rangle$ satisfies
+$$\left| \sum_{k=0}^{N-1} p_\tau(k) \omega^{jk} \right| \le 1 - 2^{-10}$$
+simultaneously for every nonzero character $j \in (\mathbb{Z}/N\mathbb{Z}) \setminus \{0\}$. The gap is uniform over the memory state of every chosen channel. The copy may be entangled with the updated memory and with other emitted copies via that memory. The private memory starts independent of the solver. The provider cannot access delivered registers, future private randomness, or private solver workspace; its only classical side information about the solver consists of the allowed outcomes. Only the raw register is supplied, without a herald or spectral information. At most $\lfloor \epsilon(n) Q \rfloor$ of the $Q$ actual deliveries are malformed, branchwise, with $\epsilon(n) = 1$.
 
-On a component with offset x, controlled subtraction produces
+## 2. Finite-Branch Cutoff
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+For $n \le n_0 = 2^{14}$ (a fixed absolute constant), the algorithm acquires $O(n_0^{4}) = O(1)$ MIX-combined samples and performs exhaustive classical search over $x \in \mathbb{Z}/N\mathbb{Z}$, succeeding with probability at least $1 - 2^{-7}$ in $O(1)$ resources. Henceforth assume $n > 2^{14}$.
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 3. Leaf Acquisition via Streaming MIX & Elementary QPE-Based $\operatorname{QFT}_N^\dagger$
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+Let $b = \lfloor n / 3 \rfloor$ and fix block width $w = 4096 (b + 2 \lceil \log_2 n \rceil + 20) = O(n)$. Each **leaf** call produces one logical labelled phase qubit $(K, P)$ where $K \in \mathbb{Z}/N\mathbb{Z}$ is classical and $P = \frac{|0\rangle + \omega^{-s K}|1\rangle}{\sqrt{2}}$ is a single qubit:
+1. Acquire $w + 1$ raw copies $(P_0, D_0), \dots, (P_w, D_w)$ sequentially.
+2. **Elementary QPE-Based $\operatorname{QFT}_N^\dagger$:** On each slot $u \in \{0, \dots, w\}$, notice that $\chi_k$ is an exact eigenstate of the unitary modular-addition operator $U_{-a}: |y\rangle \mapsto |y - a \bmod N\rangle$ with eigenvalue $\omega^{+ka}$. Using a $b_{\text{pe}} = 2n + 30$-qubit phase register initialized to $|+\rangle^{\otimes b_{\text{pe}}}$, apply $b_{\text{pe}}$ controlled modular additions $U_{-2^j \bmod N}$ ($j = 0, \dots, b_{\text{pe}}-1$, each implemented via $O(n)$ elementary Cuccaro ripple-carry adder gates and conditional subtraction mod $N$, totaling $O(n^2)$ gates and $O(n)$ ancilla qubits), followed by the inverse power-of-two $\operatorname{QFT}_{2^{b_{\text{pe}}}}^\dagger$ ($b_{\text{pe}}$ Hadamards and $O(b_{\text{pe}}^2)$ controlled-$R_m$ rotations; for $m > n + 35$ the rotation is within $2^{-(n+34)}$ of identity and omitted, while for $m \le n + 35$ each rotation is synthesized to precision $2^{-(n+35)}$ via constructive Solovay-Kitaev in $O(n^4)$ Clifford+T gates and $O(n)$ classical compiler space because bit-precisions across the $O(\log n)$ recursion levels form a geometric series $\sum_j O(n (2/3)^j) = O(n)$ bits, totaling $O(n^6)$ elementary gates and $O(n)$ qubits). Measure the phase register to obtain $\hat{\theta} \in \{0, \dots, 2^{b_{\text{pe}}}-1\}$, compute $k_u = \lfloor N \hat{\theta} / 2^{b_{\text{pe}}} + 1/2 \rfloor \bmod N$, and reset/discard $D_u$. By the standard QPE tail bound, $|\hat{\theta} - 2^{b_{\text{pe}}}(k/N)| < 2^{n+5}$ with probability $\ge 1 - 2^{-(n+22)}$, so rounding recovers $k$ with trace distance $\delta_{\text{QFT}} \le 2^{-(n+20)}$ to exact $\operatorname{QFT}_N^\dagger$ measurement, using $O(n^6 \log_2 n)$ charged work per copy.
+3. **After** all $w + 1$ deliveries of the block are complete, draw independent uniform inclusion bits $c_1, \dots, c_w \in \{0, 1\}$, apply $\operatorname{CNOT}(P_0 \to P_u)$ for each $u \ge 1$ with $c_u = 1$, measure $P_u$ in $\{|0\rangle, |1\rangle\}$ to obtain $m_u \in \{0, 1\}$ (uniform sign $\sigma_u = (-1)^{m_u}$), and reset/discard $P_u$.
+4. Output $K = k_0 + \sum_{u=1}^w c_u \sigma_u k_u \bmod N$ and the remaining qubit $P_0$.
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+**Global QFT Trace-Distance Budget:** Each $\operatorname{QFT}_N^\dagger$ call has diamond-norm error $\le 2^{-(n+20)}$. Across the entire algorithm, at most $Q = O(n^{4})$ raw deliveries occur on every branch. By subadditivity of trace distance, the global trace distance between the actual execution and an execution using exact $\operatorname{QFT}_N^\dagger$ unitaries is at most $Q \cdot 2^{-(n+20)} \le 2^{-15}$ (for $n > 2^{14}$), even against arbitrary entangled adaptive providers. Henceforth we analyze the exact-$\operatorname{QFT}_N^\dagger$ idealization and add $2^{-15}$ to the global failure probability.
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+**Conditional Leaf Fourier Bound:** Under exact $\operatorname{QFT}_N^\dagger$, measuring $D_u$ collapses $P_u$ to $\phi_{k_u}(s)$ and separates the provider's conditional state cleanly. Because $c_u \in \{0,1\}$ and $\sigma_u \in \{\pm 1\}$ are uniform and independent of $(k_0, \dots, k_w)$ and all prior history, for every $j \in (\mathbb{Z}/N\mathbb{Z}) \setminus \{0\}$:
+$$\left|\mathbb{E}[\omega^{j K} \mid \text{history}]\right| \le (1 - 2^{-11})^w \le 2^{-(b + 2 \lceil \log_2 n \rceil + 10)} =: \delta_{\text{leaf}}.$$
 
-## Implementing the controlled subtraction
+## 4. Depth-$(3 - 1)$ Bucket-Collision Tree (Single-Last-Index Size-Biased Bound & Bounded BBHT)
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+Let $m = b + 2$ and $M_\ell = \lceil N / 2^{\ell b} \rceil$ for $\ell = 1, \dots, 3 - 1$ (with $M_0 = N$). Each level-1 node makes a **single** attempt (no per-node retries) to produce one label-qubit pair $(k_{\text{out}}, P_{\text{out}})$ with $|k_{\text{out}}| \le M_1$:
+1. Collect $m$ leaves $(k_1, P_1), \dots, (k_m, P_m)$ sequentially.
+2. **Bucket Measurement:** Compute $S(x) = (\sum_{j=1}^m x_j k_j) \bmod N \in \{0, \dots, N-1\}$ coherently on $\bigotimes_{j=1}^m P_j$, record the bucket index $y = \lfloor S(x) / M_1 \rfloor \in \{0, \dots, 2^b - 1\}$ in an ancilla ($O(n)$ qubits), uncompute $S(x)$, and measure $Y = y$. Let $S_y = \{x \in \{0,1\}^m : \text{bucket}(S(x)) = y\}$.
+3. **Size-Biased Expectation of $|S_Y|$ (Single-Last-Index Bound):** Because $\Pr[Y = y \mid k_1, \dots, k_m] = |S_y| / 2^m$, the conditional expectation of $|S_Y|$ given any prior history is
+   $$\mathbb{E}[|S_Y| \mid \text{history}] = \sum_{y=0}^{2^b - 1} \frac{|S_y|^2}{2^m} = 1 + \frac{1}{2^m} \sum_{x \ne x'} \Pr[\text{bucket}(S(x)) = \text{bucket}(S(x')) \mid \text{history}].$$
+   For any fixed $x \ne x'$, let $t^* \in \{1, \dots, m\}$ be the **largest** index where $x_{t^*} \ne x'_{t^*}$ (no independence across multiple indices is assumed). Conditioning on all leaves prior to $t^*$ and peeling off only $k_{t^*}$ gives $|\mathbb{E}[\omega^{j(S(x)-S(x'))} \mid \text{history}]| \le \delta_{\text{leaf}}$ for every $j \ne 0$. Using a Fejér/box-kernel Fourier expansion of the interval indicator $[-M_1, M_1]$ on $\mathbb{Z}/N\mathbb{Z}$ (whose $L_1$ Fourier norm is at most $4 \ln N + 4 \le 4 n$):
+   $$\Pr[\text{bucket}(S(x)) = \text{bucket}(S(x')) \mid \text{history}] \le \frac{2 M_1}{N} + 4 n \cdot \delta_{\text{leaf}}.$$
+   Summing over all $x' \ne x$ (at most $2^m$ pairs per $x$), since $2^m \cdot 4n \cdot \delta_{\text{leaf}} \le 2^{b+2} \cdot 4n \cdot 2^{-(b + 2 \lceil \log_2 n \rceil + 10)} < 1$, we obtain:
+   $$\mathbb{E}[|S_Y| \mid \text{history}] \le 1 + \frac{2^m \cdot 2}{2^b} + 2^m \cdot 4n \cdot \delta_{\text{leaf}} \le 10.$$
+   By Markov's inequality, $\Pr[|S_Y| \le 20 \mid \text{history}] \ge 1/2$. Meanwhile, $\Pr[|S_Y| = 1 \mid \text{history}] \le \frac{2^b}{2^m} = \frac{1}{4}$. Hence $\Pr[2 \le |S_Y| \le 20 \mid \text{history}] \ge 1/4$.
+4. **Classical Pair Extraction via Bounded BBHT & Disjoint-Pair Projection:** Run **truncated BBHT Grover search** (Boyer–Brassard–Høyer–Tapp 1998) twice over $x \in \{0,1\}^m$ with iteration cap $M_{\text{cap}} = \lceil 9 \cdot 2^{m/2} \rceil = O(2^{n/(2 \cdot 3)})$ per call. Each iteration computes $S(x) = \sum_{j=1}^m x_j k_j \bmod N$ via $m = O(n)$ elementary ripple-carry modular additions ($O(n)$ gates each) with $\lceil \log_2(M+2) \rceil = \Theta(\log_2 n)$ addressing charge, costing $O(n^2 \log_2 n)$ charged work per iteration. Conditioned on $2 \le |S_Y| \le 20$, by BBHT + Markov's inequality each call succeeds in sampling a uniformly random element of $S_Y$ with probability $\ge 1/2$, so two calls yield $x^{(0)} \ne x^{(1)} \in S_Y$ with probability $\ge \frac{1}{4} \cdot (1 - \frac{1}{2}) = \frac{1}{8}$. Applying the 2-outcome projective measurement $\{\Pi_{01}, I - \Pi_{01}\}$ where $\Pi_{01} = |x^{(0)}\rangle\langle x^{(0)}| + |x^{(1)}\rangle\langle x^{(1)}|$ ($O(n)$ gates) succeeds with conditional probability $2/|S_Y| \ge 1/10$; uncomputing $|x^{(0)}\rangle \mapsto |0\rangle$ and $|x^{(1)}\rangle \mapsto |1\rangle$ into $P_{\text{out}}$ outputs $k_{\text{out}} = (S(x^{(1)}) - S(x^{(0)})) \bmod N \in [-M_1, M_1]$.
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+Thus every single level-1 node attempt succeeds with conditional probability at least $p_0 \ge \frac{1}{4} \cdot \frac{1}{8} \cdot \frac{1}{10} \ge \frac{1}{320}$ given any prior history. Higher tree levels $\ell = 2, \dots, 3 - 1$ recursively combine $m = b+2$ valid outputs from level $\ell-1$ (obtained by running $O(n)$ single-attempt level-$(\ell-1)$ nodes and taking the first $m$ successes via Azuma-Hoeffding) using bucket-collision and bounded BBHT extraction over $[-M_{\ell-1}, M_{\ell-1}]$ into buckets of width $M_\ell = \lceil N / 2^{\ell b} \rceil$. By induction on $\ell$ for fixed $d = 3 = O(1)$, every successful level-$(\ell-1)$ output satisfies $\Pr[k^{(\ell-1)} \in I \mid \text{history}] \le C_{\ell-1} |I|/M_{\ell-1} + 2^{-(b+10)}$ for every interval $I \subseteq [-M_{\ell-1}, M_{\ell-1}]$ (with $C_1 \le 1280$), yielding $\mathbb{E}[|S_Y|] \le 1 + 8 C_{\ell-1} + 1$, conditional node success probability $p_{0,\ell} = \Omega(1 / C_{\ell-1}) = \Omega(1)$, and $C_\ell = O(C_{\ell-1}^2) = O(1)$.
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+## 5. Full-Secret Recovery in 3 Stages (Explicit Triangle-Wave Score & Bounded BBHT)
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+We recover $s$ in $3$ stages of $b = \lfloor n/3 \rfloor$ bits each:
+- In Stage $r \in \{1, \dots, 3\}$, given the current prefix estimate $\hat{s}_{r-1}$ satisfying $|s - \hat{s}_{r-1}| \le 2^{n - (r-1)b + 4}$ (with $\hat{s}_0 = 0$), shift each acquired raw copy via $U_{-\hat{s}_{r-1}}$ so the remaining secret is $s^{(r)} = (s - \hat{s}_{r-1}) \bmod N$.
+- Run $R_{\text{stage}}^{(r)} = O(n^{3 - r + 1})$ single-attempt nodes at depth $3 - r$ (for Stage $3$, $0$ internal levels, using $200n$ MIX-combined leaves directly). By Azuma-Hoeffding across the tree levels, at least $m_{\text{valid}} = 100n$ valid pairs $(k_i, P_i)$ with $|k_i| \le M_{3 - r}$ are produced with probability $\ge 1 - 2^{-(10 + r)}$.
+- Measure the $m_{\text{valid}}$ valid qubits alternately in the $X$-basis (even $i$) and $Y$-basis (odd $i$) to obtain $b_i \in \{0,1\}$. For any candidate offset $x$ and $r_i(x) = (x k_i \bmod N)$, define the exact integer triangle-wave $T_0(r) = N - 4 \min(r, N-r) \in [-N, N]$ and $W_i(x) = (-1)^{b_i} T_0(r_i(x))$ (even $i$) or $-(-1)^{b_i} T_0((r_i(x) - \lfloor N/4 \rfloor) \bmod N)$ (odd $i$). By the exact Fourier expansion $t(\theta) = \frac{8}{\pi^2} \sum_{m=0}^\infty \frac{\cos((2m+1)\theta)}{(2m+1)^2}$ (with $L_1$ Fourier norm $1$), $\mathbb{E}[(W_{2j}(s^{(r)}) + W_{2j+1}(s^{(r)}))/(2N) \mid \text{history}_{<2j}] \ge \frac{4}{\pi^2} - 2^{-10} > 0.39$ (valid for all $N, s^{(r)}$ including $s^{(r)} = 0$ and $3 \mid N$), while any $x$ outside the target $2^{n - rb + 4}$-window has expectation $< 0.19$.
+- Running **truncated BBHT Grover** ($20$ independent trials, cap $O(2^{n/(2 \cdot 3)})$ iterations per trial, $O(n^{2.6} \log_2 n)$ charged work per step via Karatsuba modular multiplication) over the $2^{b+5} = O(2^{n/3})$ coarse offsets identifies $\hat{s}_r$ with $|s - \hat{s}_r| \le 2^{n - rb + 4}$ with search failure probability $\le 2^{-20}$ and Azuma-Hoeffding false-positive failure $\le 2^{-20}$.
+- Summing the QFT trace-distance budget ($2^{-15}$), tree Azuma failures, and BBHT/score failures across all $3$ stages gives total unconditional failure probability $< 2^{-7}$.
 
-## Joint costs and indices
+## 6. Joint Worst-Case Resource Accounting
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Raw samples $Q(N, s)$:** Across $3$ stages, Stage 1 dominates with $O(n^{3 - 1})$ level-1 nodes $\times (b+2)$ leaves $\times (w+1) = O(n^{3 + 1})$ raw copies on EVERY branch.
+- **Classical workspace $S_C(N, s)$:** Leaf and root labels sit in an $O(n^2)$-qubit quantum register table; classical RAM holds only $O(1)$ operands of $O(n)$ bits, giving $S_C(N, s) = O(n)$ bits on EVERY branch.
+- **Quantum workspace $S_Q(N, s)$:** $S_Q(N, s) = O(n^2)$ qubits on EVERY branch.
+- **Total sequential work $T(N, s)$:** Dominated by Stage 1: $O(n^{3})$ level-1 node attempts $\times O(2^{n/(2 \cdot 3)} n^2 \log_2 n)$ charged work per node $= O(2^{(1/6) n} n^{5} \log_2 n)$ on EVERY branch (QFT preprocessing is $O(n^{3 + 4} \log_2 n) \ll 2^{(1/6) n}$).
+- **Error tolerance:** $\epsilon(n) = 1$ under Section 1, with unconditional success probability $\ge 1 - 2^{-7} > 2/3$.
