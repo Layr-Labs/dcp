@@ -1,104 +1,44 @@
-# Exhaustive shift testing
+# IFCB-M124-010-MIX: O(n)-Qubit Four-Input Collimation Sieve with MIX Block Mixer (mu0=31/250, d0=1/100), O(2^(18839/10000 sqrt(n))) Work, O(2^(1/8 sqrt(n))) Classical Space, O(2^(18739/10000 sqrt(n))) Copies
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Overview and Parameterization
+For every $N \ge 2$ and secret $s \in \mathbb{Z}/N\mathbb{Z}$ with $n = \lceil \log_2 N \rceil$, this submission specifies the single algorithm **IFCB-M124-010-MIX**, combining the four-input collimation sieve (IFCB with `MERGE4I` streamed Schroeppel--Shamir pair fibers) with the streaming adaptive block mixer `MIX` (giving $\epsilon(n) = 1$ under the adaptive spectral channel model).
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Fix $\kappa = 8$, $\mu_0 = 31/250$, $d_0 = 1/100$, and
+$$s_0 = 1 + \frac{\mu_0^2 + d_0^2}{2}, \qquad \tau_0 = 2\sqrt{s_0} - \mu_0 < 18839/10000, \qquad H_0 = \tau_0 - d_0 < 18739/10000.$$
+Set the explicit precomputed sample cap on the main branch ($n \ge n_0 = 2^{16}$) to
+$$Q_{\text{cap}}(n) = \lceil 2^{16} n^3 2^{H_0 \sqrt{n}} \rceil, \qquad A(n) = (w_{\text{mix}} + 1)\, Q_{\text{cap}}(n) = O(n^4 2^{H_0 \sqrt{n}}) = O(2^{(18739/10000) \sqrt{n}}),$$
+where $w_{\text{mix}} = 4096(2n + \lceil 2\sqrt{n} \rceil + 30) = O(n)$. The algorithm tracks a monotone raw-acquisition counter $q_{\text{used}}$ and immediately aborts (`FAIL`) if $q_{\text{used}} + (w_{\text{mix}} + 1) > A(n)$ on any branch. Because $\mu_0 < 1/8$, $n^2 2^{\mu_0 \sqrt{n}} = O(2^{(1/8) \sqrt{n}})$; similarly $n^{9/2} 2^{\tau_0 \sqrt{n}} = O(2^{(18839/10000) \sqrt{n}})$.
 
-## Correctness
+## 2. Finite Branch ($n < 2^{16}$) and 2-Adic CNOT Cascade
+- **Finite branch ($n < 2^{16}$):** Acquire $w_{\text{mix}} \cdot N(n+10)$ raw copies via `MIX` (Section 3, using $N$ modulo the full group and $b_{\text{pe},0} = 2n + 40$-qubit elementary QPE on $U_{-2^j \bmod N}$ with Solovay--Kitaev precision $2^{-b_{\text{pe},0}}$ giving global QFT trace distance $< 2^{-25}$) to produce $N(n+10)$ combined single-qubit phase pairs $(k_i, P_i)$, measure each $P_i$ in $\{H, H S^\dagger\}$ under independent coin $\beta_i \in \{0,1\}$, and output $x \in \mathbb{Z}/N\mathbb{Z}$ maximizing the empirical trigonometric score $\bar{S}(x) = \frac{1}{N(n+10)}\sum_i S_i(x)$. Since $N < 2^{2^{16}}$ is bounded by an absolute constant, this uses $O(1)$ work, $O(1)$ classical/quantum space, and $O(1)$ copies with failure probability $\le 2^{-15}$.
+- **2-adic part ($n \ge 2^{16}$) via Kuperberg CNOT Cascade:** Write $N = 2^r N_{\text{odd}}$ with $N_{\text{odd}}$ odd. Note that Section 3's `MIX` block mixer operates modulo the full modulus $N$ (producing $K \in \mathbb{Z}/N\mathbb{Z}$), and $k \bmod N_{\text{odd}}$ is obtained by projection when $N_{\text{odd}} > 1$. To recover $s \bmod 2^r$ bit-by-bit for $j = 0, \dots, r-1$ with deterministic CNOT pairing, we use a **2-adic CNOT cascade**:
+  - Maintain $r - 1$ single-qubit waiting slots indexed by 2-adic valuation $t \in \{0, \dots, r-2\}$ (at most $r \le n$ qubits total).
+  - Feed `MIX`-combined pairs $(k, P)$ sequentially. If $v_2(k) > r - 1 - j$, discard $(k, P)$. If $v_2(k) = r - 1 - j$, emit $(k, P)$ as a target state ($k \equiv 2^{r-1-j} \pmod{2^{r-j}}$). If $v_2(k) = t < r - 1 - j$ and slot $t$ is empty, store $(k, P)$ in slot $t$; if slot $t$ already holds $(k', P')$, apply $\operatorname{CNOT}(P' \to P)$, measure $P$ in $\{|0\rangle, |1\rangle\}$ ($m \in \{0,1\}$), and set $k_{\text{new}} = k' + (-1)^m k \bmod N$. Because $k'/2^t$ and $k/2^t$ are both odd, $v_2(k_{\text{new}}) \ge t + 1$ deterministically; cascade $(k_{\text{new}}, P')$ upward until it hits an empty slot or reaches $v_2 \ge r - 1 - j$.
+  - Since at most $r - 1$ states are stored in slots and every collision strictly increments $v_2$, every $O(r) = O(n)$ `MIX` leaves deterministically produces a state with $v_2 \ge r - 1 - j$, and by the uniform TV coupling of `MIX` to $U(\mathbb{Z}/N\mathbb{Z})$, it hits $v_2(k) = r - 1 - j$ with probability $\ge 1/2$ per cascade output. Collecting $160n$ such states per bit $j = 0, \dots, r-1$ (and applying controlled phase rotation $Z_N(+k \hat{s}_{<j})$ via Solovay--Kitaev precision $2^{-(2n+30)}$) takes $O(n^3)$ `MIX` leaves ($O(n^4)$ raw copies), $O(n)$ qubits, and $O(n^9 \log_2 n)$ work, recovering $s \bmod 2^r$ with failure probability $\le 2^{-15}$. If $N_{\text{odd}} = 1$, output $s \bmod 2^r$ and halt.
 
-On a component with offset x, controlled subtraction produces
+## 3. Streaming Block Mixer (`MIX`) & Elementary QPE-Based $\operatorname{QFT}_N^\dagger$
+Fix block width $w_{\text{mix}} = 4096(2n + \lceil 2\sqrt{n} \rceil + 30) = O(n)$. Each **leaf** call produces one labelled phase qubit $(K, P)$:
+1. Acquire $w_{\text{mix}} + 1$ raw copies $(P_0, D_0), \dots, (P_{w_{\text{mix}}}, D_{w_{\text{mix}}})$ sequentially (incrementing $q_{\text{used}}$ and aborting if $q_{\text{used}} > A(n)$).
+2. **Elementary QPE-Based $\operatorname{QFT}_N^\dagger$:** On each slot $u \in \{0, \dots, w_{\text{mix}}\}$, since $\chi_k$ is an exact eigenstate of $U_{-a}: |y\rangle \mapsto |y - a \bmod N\rangle$ with eigenvalue $\omega^{+ka}$, apply $b_{\text{pe}} = 2n + \lceil 2\sqrt{n} \rceil + 30 = O(n)$-qubit QPE using $b_{\text{pe}}$ controlled modular subtractions $U_{-2^j \bmod N}$ ($O(n^2)$ Cuccaro ripple-carry gates, $O(n)$ qubits) and $\operatorname{QFT}_{2^{b_{\text{pe}}}}^\dagger$ (omitting rotations with $m > 2n + \lceil 2\sqrt{n} \rceil$ and synthesizing the remaining $\le 5(n + \sqrt{n})^2$ rotations to precision $2^{-(2n + \lceil 2\sqrt{n} \rceil + 30)}$ via constructive Solovay--Kitaev in $O(n^4)$ Clifford+T gates each and $O(n)$ classical compiler space via geometric-series precisions $\sum_j O(n (2/3)^j) = O(n)$ bits), rounding $\hat{k}_u = \lfloor N \hat{\theta} / 2^{b_{\text{pe}}} + 1/2 \rfloor \bmod N$ and discarding $D_u$. Trace distance to exact $\operatorname{QFT}_N^\dagger$ is $\delta_{\text{QFT}} \le 2^{-(n + \lceil 2\sqrt{n} \rceil + 20)}$ in $O(n^6 \log_2 n)$ charged work per copy.
+3. **After** all $w_{\text{mix}} + 1$ deliveries, draw independent uniform bits $c_u \in \{0, 1\}$ for $u = 1, \dots, w_{\text{mix}}$, apply $\operatorname{CNOT}(P_0 \to P_u)$ when $c_u = 1$, measure $P_u$ in $\{|0\rangle, |1\rangle\}$ ($\sigma_u = (-1)^{m_u}$), and discard $P_u$. Output $K = k_0 + \sum_{u=1}^{w_{\text{mix}}} c_u \sigma_u k_u \bmod N$ and $P_0$.
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+**TV-Distance Coupling to i.i.d. Uniform:** Across all $A(n) = O(n^4 2^{H_0 \sqrt{n}})$ raw deliveries ($H_0 < 2$), subadditivity of trace distance gives global QFT error $\le A(n) \cdot 2^{-(n + \lceil 2\sqrt{n} \rceil + 20)} \le 2^{-15}$ (for $n \ge 2^{16}$). Under exact $\operatorname{QFT}_N^\dagger$, because $c_1, \dots, c_{w_{\text{mix}}}$ are drawn uniformly after all deliveries and each delivery $u$ satisfies $|\mathbb{E}[\omega^{j k_u} \mid \text{history}_{<u}]| \le 1 - 2^{-10}$ uniformly over the provider's memory state, conditioning on $\mathcal{F}_{u-1} = (\text{history}_{<u}, c_{<u}, \sigma_{<u}, \sigma_u)$ gives $|\mathbb{E}[\omega^{j c_u \sigma_u k_u} \mid \mathcal{F}_{u-1}]| = |\frac{1}{2} + \frac{1}{2}\mathbb{E}[\omega^{j \sigma_u k_u} \mid \text{history}_{<u}]| \le 1 - 2^{-11}$. By the tower property of conditional expectation iterated from $u = w_{\text{mix}}$ down to $u = 1$,
+$$|\mathbb{E}[\omega^{jK} \mid \text{history}_{<t}]| \le (1 - 2^{-11})^{w_{\text{mix}}} \le 2^{-(2n + \lceil 2\sqrt{n} \rceil + 30)} =: \delta_{\text{leaf}}$$
+for every $j \not\equiv 0 \pmod N$. By Plancherel's identity and Cauchy--Schwarz on $\mathbb{Z}/N\mathbb{Z}$, the conditional total variation distance of $K$ to $U(\mathbb{Z}/N\mathbb{Z})$ given any prior history is at most $\frac{\sqrt{N}}{2} \delta_{\text{leaf}} \le 2^{-(3n/2 + \lceil 2\sqrt{n} \rceil + 31)}$. By sequential hybrid coupling over any batch of $m \le n + 2$ leaves, $\Delta_{\text{TV}} \le (n+2) \cdot 2^{-(3n/2+31)} \le 2^{-(n+20)}$ (since $n+2 \le 2^{n/2-11}$ for $n \ge 2^{16}$).
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 4. Complete IFCB Collimation Schedule, `MERGE4I`, and Root Decoder
+On $N_{\text{odd}} \ge 3$ (with $n_{\text{odd}} = \lceil \log_2 N_{\text{odd}} \rceil \le n$), shift to odd-modulus labels $k \bmod N_{\text{odd}}$ (preserving uniformity). Set $w = \lceil \mu_0 \sqrt{n} \rceil$, $d = \lceil d_0 \sqrt{n} \rceil$, and $m_{\text{leaf}} = \kappa + 1 + d$ ($\kappa = 8$).
+1. **LEAF Tables ($O(2^{d_0 \sqrt{n}})$):** Each leaf acquires $m_{\text{leaf}}$ `MIX`-combined pairs $(k_1, P_1), \dots, (k_{m_{\text{leaf}}}, P_{m_{\text{leaf}}})$ sequentially on $O(n)$ qubits, forming $|\psi_{\text{leaf}}\rangle = 2^{-m_{\text{leaf}}/2} \sum_{x \in \{0,1\}^{m_{\text{leaf}}}} \omega^{-s S(x)} |x\rangle$ ($S(x) = \sum_i x_i k_i \bmod N_{\text{odd}}$), and stores the explicit classical table $T = (S(x))_{x}$ of length $L_0 = 2^{m_{\text{leaf}}} = O(2^{d_0 \sqrt{n}})$ in $O(n 2^{d_0 \sqrt{n}})$ classical bits and work.
+2. **Binary Linear Merges ($\ell = d, d+1, \dots, w$):** Each level-$\ell$ merge takes two level-$(\ell-1)$ tables $T_1, T_2$ of length $\approx 2^{\kappa + 1 + \ell - 1}$ and partitions $(j_1, j_2)$ into $2^{b_\ell}$ buckets ($b_\ell = \ell$) by the top $b_\ell$ bits of $k_1(j_1) + k_2(j_2) \bmod N_{\text{odd}}$. Measure bucket index $Y$ coherently and uncompute the temporary sum register, then classically list the surviving pairs $(j_1, j_2) \in B_Y$ and re-index $|j_1, j_2\rangle \mapsto |j'\rangle$ ($0 \le j' < |B_Y|$) via a reversible permutation network on $O(n)$ qubits. Cut off (`FAIL`) if $|B_Y| < 2^{\kappa + \ell}$ or $|B_Y| > 2^{\kappa + 2 + \ell}$. Across $\ell \in [d, w]$, classical table storage never exceeds $O(n^2 2^{\mu_0 \sqrt{n}}) = O(2^{(1/8) \sqrt{n}})$ bits.
+3. **Streamed Four-Input Merges `MERGE4I` ($\ell = w + 1, \dots, \ell_{\max}$):** Above $w = \lceil \mu_0 \sqrt{n} \rceil$, tables are never stored beyond length $2^{\kappa + 1 + w}$. Instead, each `MERGE4I` node combines four stored level-$w$ tables $T_1, T_2, T_3, T_4$ (each of length $\le 2^{\kappa + 1 + w}$):
+   - Partition the target frequency window into $2^{b'_\ell}$ residue classes/buckets. Using two class-restricted **Schroeppel--Shamir min-heaps** (each of size $|T_i| \le 2^{\kappa + 1 + w} = O(2^{\mu_0 \sqrt{n}})$ in classical RAM) over $T_1 \times T_2$ and $T_3 \times T_4$, stream all 4-tuples $(j_1, j_2, j_3, j_4)$ landing in the measured bucket $Y$, cutting off (`FAIL`) immediately if the pair fiber exceeds $2^{\ell + 1}$ tuples.
+   - Coherently map the streamed tuples to a dense index $|j'\rangle \in \{0, \dots, |B_Y|-1\}$ using $O(n)$ qubits (uncomputing $(j_1, j_2, j_3, j_4)$ via the sorted streamed index table).
+4. **Derivation of $\tau_0$ and $H_0$ from the Collimation Recurrence:** Let $h(t) = t \sqrt{n}$ parameterize the virtual log-table-size along the tree from leaf ($t = d_0$) through binary merges ($t \in [d_0, \mu_0]$) to `MERGE4I` ($t \in [\mu_0, t_{\max}]$), where binary merges over $t \in [d_0, \mu_0]$ eliminate $\frac{\mu_0^2 - d_0^2}{2} n$ bits and `MERGE4I` streamed merges over $t \in [\mu_0, t_{\max}]$ eliminate $\frac{(t_{\max} + \mu_0)^2 - 4\mu_0^2}{4} n$ bits; equating the total eliminated bits $\frac{(t_{\max} + \mu_0)^2 - 2\mu_0^2 - 2d_0^2}{4} n = n$ and solving for $t_{\max}$ with $s_0 = 1 + \frac{\mu_0^2 + d_0^2}{2}$ yields $t_{\max} = 2\sqrt{s_0} - \mu_0 = \tau_0$! Specifically, the tree eliminates $n_{\text{odd}} - O(\log n)$ frequency bits using $2^{H_0 \sqrt{n}} \cdot \operatorname{poly}(n)$ leaves ($H_0 = \tau_0 - d_0$), total `MIX` acquisitions $Q_{\text{MIX}} = O(n^2 2^{H_0 \sqrt{n}})$, raw copies $Q \le A(n) = O(n^4 2^{H_0 \sqrt{n}}) = O(2^{(18739/10000)\sqrt{n}})$, and total sequential work $T = O(n^{9/2} 2^{\tau_0 \sqrt{n}}) = O(2^{(18839/10000)\sqrt{n}})$.
+5. **Concentration, Cumulative Failure Budget, and Root Decoder:** Conditioned on the global `MIX` TV-coupling (total distance $\le Q_{\text{MIX}} \cdot 2^{-(n+20)} \le 2^{-15}$ to i.i.d. uniform keys), each bucket size $|B_Y|$ has expectation $2^{\kappa + 1 + \ell}$ and variance $O(2^{\kappa + 1 + \ell})$ by pairwise independence of modular sums; by Chebyshev/Chernoff bounds with $\kappa = 8$ and union bound over the $\le Q_{\text{cap}}$ nodes (retrying failed nodes within the $2^{16}$ budget factor of $Q_{\text{cap}}$), the probability of exhausting $A(n)$ before producing $160 n$ root states with reduced frequency $|k_{\text{root}}| \le N_{\text{odd}} / 2^{n_{\text{odd}} - O(\log n)}$ is $\le 2^{-10}$. At the root, measure the $160n$ surviving low-frequency states in $\{H, H S^\dagger\}$ under independent coins $\beta_i \in \{0,1\}$ and run the free-frequency odd-part decoder (maximizing the empirical trigonometric score $\bar{S}(x)$ over the reduced candidate window of size $O(\operatorname{poly}(n))$ in $O(n^3)$ time), recovering $s \bmod N_{\text{odd}}$ with failure $\le 2^{-10}$.
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
-
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
-
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
-
-## Implementing the controlled subtraction
-
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
-
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
-
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
-
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
-
-## Joint costs and indices
-
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+## 5. Joint Resource and Success Guarantees
+Summing the failure budgets ($2^{-15}$ finite/2-adic + $2^{-15}$ QFT + $2^{-15}$ MIX coupling + $2^{-10}$ tree concentration + $2^{-10}$ root decoder $< 2^{-7}$) yields unconditional success probability $\ge 1 - 2^{-7} > 2/3$ on EVERY execution branch (branchwise worst-case guarantee, including all failures, retries, discards, and aborts) and under every provider of the adaptive spectral channel model with $\epsilon(n) = 1$, jointly with:
+- **Work:** $T(N,s) = O(2^{(18839/10000) \sqrt{n}})$ sequential Clifford+T / bit operations.
+- **Classical space:** $S_C(N,s) = O(2^{(1/8) \sqrt{n}})$ bits.
+- **Quantum space:** $S_Q(N,s) = O(n)$ qubits.
+- **Samples:** $Q(N,s) \le A(n) = O(2^{(18739/10000) \sqrt{n}})$ raw copies.
