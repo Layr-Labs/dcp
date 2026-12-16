@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "Subexponential dihedral coset recovery via the phase-vector collimation sieve",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every N >= 2 and every s in Z/NZ, the phase-vector collimation sieve specified in proof.md (the single algorithm with one fixed parameter schedule D = ceil(sqrt(2n)), band length L* = 2^(ceil(n/D))) recovers the entire secret s with unconditional success probability at least 2/3, where n = ceil(log2 N). In the charged Clifford+T bit-operation model of rules.md its worst-case total sequential work on every execution branch satisfies T(N,s) = 2^{O(sqrt(n))}, counting all source acquisitions, circuit generation, gates, measurements, initialization, preprocessing, memory access with addressing charges, precision/gate synthesis, and every attempt including restarts. A representative uniform bit-length envelope is B_T(n) = 2^{n^{1/2}}. Its growth index in the sense of rules.md is exactly 1/2, and this value is independent of the admissible hidden constant. This holds jointly with the classical-space, quantum-space and sample bounds and the error model below, for one and the same algorithm and configuration.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -22,66 +22,20 @@
           "exponent": [
             {
               "coefficient": "1",
-              "nPower": "1",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
-          "nPower": "4",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
+      "statement": "For the same phase-vector collimation sieve and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace on every execution branch satisfies S_C(N,s) = 2^{O(sqrt(n))} bits, with n = ceil(log2 N). The bound counts the label lists and survivor-index bijections of the O(sqrt(n)) live phase vectors kept on the current depth-first root-to-leaf path, each of length at most 2 L* = 2^{O(sqrt(n))} with O(n)-bit entries, plus O(n^2) controller scratch. A representative uniform envelope is B_C(n) = 2^{n^{1/2}} with growth index exactly 1/2, independent of the admissible hidden constant. This holds jointly with the stated time, quantum-space and sample bounds and full-secret success probability at least 2/3.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -97,24 +51,82 @@
           "exponent": [
             {
               "coefficient": "1",
-              "nPower": "1",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
-          "nPower": "1",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same phase-vector collimation sieve and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace on every execution branch satisfies S_Q(N,s) = 2^{O(sqrt(n))} qubits, with n = ceil(log2 N). The depth-first schedule holds only the O(sqrt(n)) live phase vectors on the current path, each on O(sqrt(n)) qubits, plus O(n) transient ancillas, so in fact S_Q = O(n); we declare the looser representative envelope B_Q(n) = 2^{n^{1/2}} as a valid upper bound, whose growth index is exactly 1/2 independent of the admissible hidden constant. This holds jointly with the stated time, classical-space and sample bounds and full-secret success probability at least 2/3.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "1",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same phase-vector collimation sieve and configuration in proof.md, for every N >= 2 and every s in Z/NZ, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch, including every discarded, restarted and failed copy and the O(n) copies used by the final exact verification test, satisfies Q(N,s) = 2^{O(sqrt(n))}, with n = ceil(log2 N). The leaf count of each depth-D collimation tree with bounded per-node retry is at most (2R)^D = 2^{O(sqrt(n))}, summed over the O(sqrt(n)) strides and O(log n) per-window amplification repetitions. A representative uniform bit-length envelope is B_samples(n) = 2^{n^{1/2}} with growth index exactly 1/2, independent of the admissible hidden constant. Sample complexity is counted independently of peak quantum storage. This holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability at least 2/3.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "1",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same phase-vector collimation sieve and configuration in proof.md, the proved fractional error tolerance is epsilon(n) = 0: the correctness and resource analysis requires every acquired copy to be an independent ideal coset state rho_s. Under that promise, for every N >= 2 and every s, full-secret recovery succeeds with probability at least 2/3 jointly with all four resource bounds. No positive corruption tolerance is asserted, and this is not a proof that greater tolerance is impossible.",
       "evidence": [
         "proof.md"
       ],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
         "expression": "0",
-        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every copy to be an independent ideal coset state; no behavior is promised for malformed copies."
+        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every acquired copy to be an independent ideal coset state rho_s; no behavior is promised for any malformed copy."
       }
     }
   ],
