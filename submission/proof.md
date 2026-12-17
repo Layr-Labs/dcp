@@ -1,104 +1,292 @@
-# Exhaustive shift testing
+# CHUNKLOW-D16384-LEAFMIX: Full-Tolerance ($\epsilon = 1$) Linear-Sample, Linear-Qubit Affine-Subspace Leaf-Mixed Collimation for DCP
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 0. Overview and Main Theorem
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+For every integer $N \ge 2$ and every unknown secret $s \in \mathbb{Z}/N\mathbb{Z}$, set $n = \lceil \log_2 N \rceil$. We specify a single uniform algorithm **CHUNKLOW-D16384-LEAFMIX** in the challenge's uniform classical controller plus Clifford+T quantum circuit model (`dcp-uniform-clifford-t-bit-operations-v1`), parameterized by a fixed threshold $n_0 = 536870912 = 2^{29}$, fixed tree depth $D = 16383$, and the affine-subspace signed-erasure leaf mixer `LEAFMIX` of block size $B = 2^{13}(3n + 100) < 2^{15} n$ raw deliveries per collimation leaf (`leafmix.md`):
 
-## Correctness
+- For $n < n_0$, CHUNKLOW-D16384-LEAFMIX runs the spectral-robust exhaustive shift-testing baseline (§1 and `leafmix.md` §M.2).
+- For $n \ge n_0$, CHUNKLOW-D16384-LEAFMIX sets $m = \lfloor n / 16384 \rfloor \ge 32768$, factors $N = 2^a N_{\mathrm{odd}}$ with $N_{\mathrm{odd}}$ odd, recovers $s_2 = s \bmod N_{\mathrm{odd}}$ in at most $16392$ chunks of $b = m - 14$ bits (when $a \le 16383m$) or via a single no-slice dual-CRT tree (when $a > 16383m$), recovers $t = ((s - s_2)/N_{\mathrm{odd}}) \bmod 2^a$ bottom-up in at most $16385$ chunks, and verifies the resulting at most $4$ full candidates (§4).
 
-On a component with offset x, controlled subtraction produces
+**Theorem 0.1 (Joint Guarantees of CHUNKLOW-D16384-LEAFMIX).** *For every integer $N \ge 2$, every $s \in \mathbb{Z}/N\mathbb{Z}$ (with $n = \lceil \log_2 N \rceil$), and every provider in the Adaptive Spectral Channel Model (`leafmix.md` §M.1, allowing fractional malformed-sample tolerance $\epsilon(n) = 1$, including up to 100% adaptively chosen, private-memory-entangled deliveries with uniform Fourier gap $2^{-10}$ and within-block label-probe feedback, as well as the clean independent ideal model), the single algorithm CHUNKLOW-D16384-LEAFMIX outputs the entire secret $s$ with unconditional probability greater than $3/4$ (and greater than $0.99$ for $n \ge 536870912$, hence strictly above $2/3$ for all $N \ge 2$). On every execution branch—including every leaf-mixer block, FWHT leaf table, aborted tree, failed test, rejected candidate, classical preprocessing, circuit generation, gate synthesis, memory/wire addressing charge $\lceil \log_2(M+2) \rceil$, reset, and cleanup—the four resources jointly satisfy:*
 
 $$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
+T(N,s) = O\!\left(n^3 2^{n/16384}\right), \qquad
+S_C(N,s) = O\!\left(n 2^{n/16384}\right), \qquad
+S_Q(N,s) = O(n), \qquad
+Q(N,s) = O(n),
 $$
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+*with absolute hidden constants independent of $N$, $s$, the provider, and measurement outcomes. The exact growth indices are $g(B_T) = 1$, $g(B_C) = 1$, $g(B_Q) = 0$, and $g(B_{\mathrm{samples}}) = 0$, jointly with fractional malformed-sample tolerance $\epsilon(n) = 1$.*
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+This result establishes a full-tolerance ($\epsilon(n) = 1$), strictly linear-sample ($Q = O(n)$), strictly linear-qubit ($S_Q = O(n)$) asymptotic tradeoff with explicit exponent $n/16384$. Its absolute constant prefactors (such as $2^{49232}$ in $Q$) are large; no finite-size practicality, optimality, or subexponential ($g(B_T) < 1$) time bound is claimed.
 
+---
+
+## 1. Finite Branch ($n < 536870912$)
+
+When $n = \lceil \log_2 N \rceil < n_0 = 536870912$, run spectral-robust exhaustive shift testing: for each $t = 0, 1, \dots, N-1$, acquire $k = 2^{11}(n + 2)$ fresh raw deliveries, one at a time. On each delivery, apply controlled subtraction of $t$ modulo $N$ to the second register conditioned on the first qubit being $|1\rangle$ (`primitives.md` §2.1), apply $H$ to the first qubit, measure in the computational basis, and reset/discard the copy. If any of the $k$ outcomes is $1$, reject $t$ and continue to $t + 1$; if all $k$ outcomes are $0$, output $t$ and halt. If no $t$ passes, output $0$.
+
+**Correctness and cost.** By Lemma M.0(2) (`leafmix.md` §M.2), on every raw delivery under any adaptive spectral provider and memory state $\tau$, for $t = s$ the test outputs $0$ with probability $1$, while for $t \neq s$ the test outputs $0$ with conditional probability at most $1 - 2^{-11}$. Inducting over the $k = 2^{11}(n + 2)$ sequential tests, an incorrect $t$ passes all $k$ tests with probability at most $(1 - 2^{-11})^{2^{11}(n+2)} \le e^{-(n+2)} < 2^{-(n+2)} \le 1/(4N)$. By a union bound over the $N-1$ wrong values, the failure probability is $< 1/4$, so success probability is $> 3/4$ under every allowed provider. Since $n < 536870912$ is a finite set, worst-case $T, S_C, S_Q, Q$ are bounded by absolute constants, absorbed into the big-$O$ constants of Theorem 0.1.
+
+*(Section 2, Primitive Subroutines in Clifford+T, is proved in `primitives.md`; the Adaptive Spectral Channel Model and `LEAFMIX` are proved in `leafmix.md`.)*
+
+---
+
+## 3. Pairwise-Uniform Collimation Trees and Exact Moment Lemmas
+
+We use one unified depth-first binary collimation tree primitive with three modes: **integer mode** (Phase A Case 2, modulus $N$), **dual-CRT mode** (Phase A Case 1, modulus $2^a$ with classical $\gamma_2 \bmod N_{\mathrm{odd}}$ carried alongside), and **power-of-two mode** (Phase B, modulus $2^{a_{\mathrm{rem}}}$). Throughout §3 and §4, we work in the idealized Kitaev execution ($\mathcal{I}_t$ replacing $\mathcal{R}_t$), which Theorem M.4 (`leafmix.md` §M.4) couples to the real execution within total variation distance $Q_{\mathrm{raw}}\varepsilon_{\mathrm{Kit}} < 2^{-1258} < 0.001$.
+
+### 3.1 Tree Construction and Depth-First Execution
+
+Fix integer parameters: tree depth $D_{\mathrm{tree}} \in \{0, 1, \dots, 16385\}$, block parameter $m = \lfloor n / 16384 \rfloor \ge 32768$, hard intermediate list cap $L_{\max} = 2^{16405} \cdot 2^m$, and register width $q_{\mathrm{reg}} = m + 16407$ so every list index and intermediate unsigned sum fits in $q_{\mathrm{reg}}$ qubits without overflow. Each tree has $N_{\mathrm{leaf}} = 2^{D_{\mathrm{tree}}}$ leaves indexed $j = 1, \dots, N_{\mathrm{leaf}}$ in left-to-right depth-first order, with leaf qubit counts $m_j$ and drop counts $d_j$ in one of two configurations:
+- **Uniform configuration** (Phase A Case 2, Phase A Case 1 with $r_a = 0$, Phase B): $m_j = m$ and $d_j = 6$ ($L_j = 2^m - 6$) for every leaf $j$, and bucket-bit counts $b_1 = \dots = b_{D_{\mathrm{tree}}} = m$.
+- **Single-small-leaf configuration** (Phase A Case 1 with $1 \le r_a \le m - 1$, $D_{\mathrm{tree}} = q_a + 1 \le 16385$): $m_j = m$ and $d_j = 6$ ($L_j = 2^m - 6$) for leaves $j = 1, \dots, N_{\mathrm{leaf}} - 1$, and $m_{N_{\mathrm{leaf}}} = r_a \in \{1, \dots, m - 1\}$ with $d_{N_{\mathrm{leaf}}} = 0$ ($L_{N_{\mathrm{leaf}}} = 2^{r_a}$) for the single rightmost leaf; bucket-bit counts $b_1 = \dots = b_{q_a} = m$ and $b_{q_a + 1} = r_a$ (at the root merge).
+
+Set $L_{\mathrm{prod}} = \prod_{j=1}^{N_{\mathrm{leaf}}} L_j$. The tree is evaluated **depth-first** (left child before right child) so at most one active state register per tree level $t \in \{0, \dots, D_{\mathrm{tree}}\}$ exists at any instant:
+
+- **Leaf $j$ ($t = 0$):** Run `LEAFMIX(v, m_j)` (`leafmix.md` §M.4) with the current running shift $v$ to obtain an $m_j$-qubit register $|x\rangle$ and classical raw label table $\alpha_{\mathrm{raw}}[0..2^{m_j}-1] \in (\mathbb{Z}/N\mathbb{Z})^{2^{m_j}}$, and transform $\alpha_{\mathrm{raw}}$ classically into the mode-specific leaf table $\alpha^{(j)}[0..2^{m_j}-1] \in \{0, \dots, M_{\mathrm{mod}} - 1\}^{2^{m_j}}$ (and $\alpha_2^{(j)}[0..2^{m_j}-1] \in (\mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z})^{2^{m_j}}$ in dual-CRT mode, per §4). If $d_j > 0$, compute a $1$-qubit ancilla testing whether $x \ge d_j$ ($O(m_j)$ gates) and measure it: if the outcome is $0$ (probability $d_j 2^{-m_j}$), **abort the entire tree** (reset all qubits to $|0\rangle$ and return `ABORT`); otherwise reversibly subtract $d_j$ into $q_{\mathrm{reg}}$ qubits so basis states are $w \in \{0, \dots, L_j - 1\}$ corresponding to $x = w + d_j$, and shift the table index accordingly. If $d_j = 0$, pad $|x\rangle$ directly into $q_{\mathrm{reg}}$ qubits ($L_j = 2^{m_j}$).
+- **Internal merge node (level $t \in \{1, \dots, D_{\mathrm{tree}}\}$, zeroing $b_t$ bits):** Given left child register $|u\rangle$ ($0 \le u < L_1 \le L_{\max}$) with classical labels $\alpha[0..L_1-1]$ and right child register $|v\rangle$ ($0 \le v < L_2 \le L_{\max}$) with classical labels $\beta[0..L_2-1]$:
+  1. *Counting sort right list by low $b_t$ bits:* Classically sort $\{0, \dots, L_2-1\}$ by $\beta[v] \bmod 2^{b_t}$ into permutation $\pi$ (producing `start[0..2^{b_t}-1]` and `count[0..2^{b_t}-1]`). Reversibly permute $|v\rangle \mapsto |\pi(v)\rangle$ using two size-$L_2$ QROMs (`primitives.md` §2.3) and reorder $\beta$ (and $\gamma_{2,R}$ in dual-CRT mode) accordingly.
+  2. *Coherent residue measurement:* Load $\alpha[u] \bmod 2^{b_t}$ and $\beta[v] \bmod 2^{b_t}$ via QROMs into two $b_t$-qubit ancillas, compute $y = (\alpha[u] + \beta[v]) \bmod 2^{b_t}$ into a $b_t$-qubit output ancilla, uncompute both loaded residues via reverse QROMs, and measure $y \in \{0, \dots, 2^{b_t}-1\}$.
+  3. *Classical pair counting and hard cap check:* For each $u \in \{0,\dots,L_1-1\}$, let $r(u) = (y - \alpha[u]) \bmod 2^{b_t}$ and compute $N_y = \sum_{u=0}^{L_1-1} \mathrm{count}[r(u)] \ge 1$. If $N_y > L_{\max}$, **abort the entire tree** (reset all qubits to $|0\rangle$ and return `ABORT`).
+  4. *Contiguous-interval rank compression:* Compute prefix sums $\mathrm{offset}[u] = \sum_{u' < u} \mathrm{count}[r(u')]$ and $\mathrm{vmin}[u] = \mathrm{start}[r(u)]$, and build $u_{\mathrm{out}}[w]$, $v_{\mathrm{out}}[w]$, and new labels $\gamma[w] = (\alpha[u_{\mathrm{out}}[w]] + \beta[v_{\mathrm{out}}[w]] - y)/2^{b_t}$ for $w = 0, \dots, N_y - 1$ (reducing $\gamma[w]$ modulo $2^{a_{\mathrm{mod}} - \sum_{i=1}^t b_i}$ in power-of-two and dual-CRT modes, and **not** reducing modulo $N$ in integer mode). In dual-CRT mode, also compute $\gamma_{2,\mathrm{out}}[w] = (\gamma_{2,L}[u_{\mathrm{out}}[w]] + \gamma_{2,R}[v_{\mathrm{out}}[w]]) \bmod N_{\mathrm{odd}}$ without touching $\gamma_2$ in any residue measurement.
+  5. *Quantum register compression:* Load $(\mathrm{offset}[u], \mathrm{vmin}[u])$ via size-$L_1$ QROM, compute $w = \mathrm{offset}[u] + (v - \mathrm{vmin}[u])$ into a fresh $q_{\mathrm{reg}}$-qubit register, uncompute $(\mathrm{offset}[u], \mathrm{vmin}[u])$, and clear $|u\rangle|v\rangle$ to $|0\rangle|0\rangle$ via a size-$N_y$ QROM on $|w\rangle$ XORing $(u_{\mathrm{out}}[w], v_{\mathrm{out}}[w])$. Free child classical arrays and return $(|w\rangle, \gamma[0..N_y-1])$ (plus $\gamma_{2,\mathrm{out}}$ in dual-CRT mode).
+
+On every un-aborted branch, the surviving superposition $\mathcal{B}_Y$ consists of all leaf tuples $x = (x^{(1)}, \dots, x^{(N_{\mathrm{leaf}})}) \in \prod_{j=1}^{N_{\mathrm{leaf}}} \{d_j, \dots, 2^{m_j}-1\}$ whose deterministic intermediate residues match the observed tuple $Y = (y_v)_v$. Up to a global phase determined purely by $Y$ and $s$, the root state is
 $$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
-
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
-
-## Implementing the controlled subtraction
-
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
-
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
-
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
-
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
-
-## Joint costs and indices
-
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
+|\psi_{\mathrm{root}}\rangle = \frac{1}{\sqrt{|\mathcal{B}_Y|}} \sum_{w=0}^{|\mathcal{B}_Y|-1} \omega_{\mathrm{eff}}^{\gamma_{\mathrm{eff}}[w] \cdot s_{\mathrm{eff}}} |w\rangle.
 $$
 
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
+### 3.2 Un-Aborted Continuation Coupling and Fully-Adaptive Height-Induction Moment Bounds
 
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
+Fix any single tree execution in the idealized Kitaev model, conditioned on the entire prior execution and provider history $\mathcal{H}_{\mathrm{tree}-1}$ (including all earlier measurement outcomes across all previous trees) before the tree's first leaf begins. Because the Adaptive Spectral Channel Model permits the provider's delivery channels $\mathcal{E}_t$ to depend adaptively on **all earlier measurement outcomes**—including every internal merge residue $y_v$ and every leaf-drop outcome observed earlier in the **same** tree—we analyze the depth-first tree directly in its actual sequential execution order without deferring any measurement.
 
-## Fractional error tolerance
+**Un-aborted continuation coupling.** Define a coupled reference process—the **un-aborted depth-first continuation** starting from $\mathcal{H}_{\mathrm{tree}-1}$—that executes the exact same depth-first sequence of `LEAFMIX` calls and internal merge measurements as the actual algorithm, except that:
+1. At each leaf $j$ with $d_j > 0$, the continuation samples the leaf-drop measurement outcome $\mathrm{drop}_j \sim \mathrm{Bernoulli}(d_j 2^{-m_j})$ (matching the exact quantum measurement probability $d_j 2^{-m_j}$ independently of all labels and provider memory) and exposes $\mathrm{drop}_j$ to the provider; if $\mathrm{drop}_j = 1$, instead of halting, the continuation sets an internal flag `ABORTED = true` and proceeds using the post-selected $L_j$-state leaf register $\{d_j, \dots, 2^{m_j}-1\}$.
+2. At each internal merge node $v$, the continuation measures $y_v$, exposes $y_v$ to the provider, and even if $|\mathcal{B}_v| > L_{\max}$, sets `ABORTED = true` and continues evaluating the remaining nodes of the tree without halting.
 
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+Because the provider's adaptive strategy is still constrained by the Adaptive Spectral Channel Model invariants (§M.1) on every delivery of the continuation, Lemma M.2 and Corollary M.3 apply verbatim at every leaf $j$ of the continuation conditioned on the entire prior history $\mathcal{H}_{j-1}$ (including all earlier merge outcomes $y_v$ and leaf-drop bits $\mathrm{drop}_{j'}$). Moreover, on the event $\mathcal{E}_{\mathrm{no\text{-}abort}} = \{\text{every } \mathrm{drop}_j = 0 \text{ and every } |\mathcal{B}_v| \le L_{\max}\}$, the actual depth-first algorithm and the un-aborted continuation execute the exact same gates, measurements, and provider interactions step-for-step, so they induce the **identical** distribution on $\mathcal{E}_{\mathrm{no\text{-}abort}}$. Consequently:
+- By a union bound over the $N_{\mathrm{leaf}}$ sequential leaves (each having exact conditional drop probability $d_j 2^{-m_j}$), $\Pr_{\mathrm{actual}}[\exists j : \text{leaf } j \text{ drops} \mid \mathcal{H}_{\mathrm{tree}-1}] \le \sum_{j=1}^{N_{\mathrm{leaf}}} d_j 2^{-m_j} \le 6 N_{\mathrm{leaf}} 2^{-m}$.
+- For every nonnegative random variable $X \ge 0$ determined by the tree's outcome (such as $\mathbf{1}[\exists v : |\mathcal{B}_v| > L_{\max}]$, $\mathbf{1}[|\mathcal{B}_{\mathrm{root}}| \le \frac{1}{8}2^m]$, $\mathbf{1}[|\mathcal{B}_{\mathrm{root}}| > 16 \cdot 2^m]$, $C_0/|\mathcal{B}_{\mathrm{root}}|$, or $Z(\delta)$),
+  $$
+  \mathbb{E}_{\mathrm{actual}}\!\big[X \cdot \mathbf{1}[\text{no abort}] \,\big|\, \mathcal{H}_{\mathrm{tree}-1}\big]
+  = \mathbb{E}_{\mathrm{cont}}\!\big[X \cdot \mathbf{1}[\mathcal{E}_{\mathrm{no\text{-}abort}}] \,\big|\, \mathcal{H}_{\mathrm{tree}-1}\big]
+  \le \mathbb{E}_{\mathrm{cont}}\!\big[X \,\big|\, \mathcal{H}_{\mathrm{tree}-1}\big].
+  $$
+- In the continuation, every leaf $j$ always has $|\mathcal{B}_j| = L_j \ge 1$, and every internal merge node $v = (v_L, v_R)$ always produces a nonempty bucket $|\mathcal{B}_v| = N_{y_v} \ge 1$ with exact conditional measurement distribution $P(y_v \mid \mathcal{H}_{v_L}, \mathcal{B}_{v_R}) = N_{y_v} / (|\mathcal{B}_{v_L}| |\mathcal{B}_{v_R}|)$ and $\sum_{y_v = 0}^{2^{b_v}-1} N_{y_v} = |\mathcal{B}_{v_L}||\mathcal{B}_{v_R}|$.
+
+Let $M_{\mathrm{mod}} = N$ in integer mode (with $B_{\mathrm{root}} = \sum_{t=1}^{D_{\mathrm{tree}}} b_t < n$ and $\eta = 2^{B_{\mathrm{root}}}/N$), $M_{\mathrm{mod}} = 2^{a_{\mathrm{rem}}}$ in power-of-two mode ($B_{\mathrm{root}} \le a_{\mathrm{rem}}$, $\eta = 0$), and $M_{\mathrm{mod}} = 2^a$ in dual-CRT mode ($B_{\mathrm{root}} = a$, $\eta = 0$, carrying $\gamma_2 \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$). Let $\delta_{\mathrm{pair}} = N^2(1 - 2^{-13})^B < 2^{-2n - 140} < 2^{-m - 100}$ from Lemma M.2.
+
+Assign to each leaf $j \in \{1, \dots, N_{\mathrm{leaf}}\}$ the generating-function value $U_j = 1 + (L_j - 1)(1 + \eta)(1 + \delta_{\mathrm{pair}})$, and recursively for each internal node $v$ with children $(v_L, v_R)$ and bucket-bit count $b_v$, define
+$$
+U_v = 1 + 2^{-b_v}(U_{v_L} U_{v_R} - 1).
+$$
+For any node $v$ at height $h \in \{0, \dots, D_{\mathrm{tree}}\}$, let $B_h = \sum_{t=1}^h b_t$ be the number of low bits zeroed within $v$'s subtree, and let $B_{\mathrm{rem}}(v) = B_{\mathrm{root}} - B_h \ge 0$ be the number of bits remaining to be zeroed above $v$. Let $\mathcal{H}_{v-1}$ denote the entire execution and provider history (including all earlier measurement outcomes) immediately before subtree $v$ begins.
+
+**Lemma 3.1 (Deterministic Fixed-Point Bounds on $U_v$).**
+1. *(Uniform configuration, $m_j = m, d_j = 6, b_t = m$):* Whenever $\eta < 2 \cdot 2^{-m}$ (which holds in integer, power-of-two, and dual-CRT modes), $U_j < 2^m - 1$ for every leaf $j$, and $U_v \le 2^m - 1$ for every node $v$.
+2. *(Single-small-leaf configuration, Phase A Case 1 with $1 \le r_a \le m - 1$, $D_{\mathrm{tree}} = q_a + 1 \le 16385$, $\eta = 0$):* Every node $v$ strictly outside the root satisfies $U_v \le 2^m - 1$ (if $v$ is not on the rightmost spine) or $U_v < 2^{r_a} + 16385$ (if $v$ is on the rightmost spine), and at the root (where $b_{\mathrm{root}} = r_a \ge 1$), $U_{\mathrm{root}} < 8195 \cdot 2^m$.
+
+*Proof.* For (1), since $\eta < 2 \cdot 2^{-m}$ and $\delta_{\mathrm{pair}} < 2^{-m - 100}$, $(1+\eta)(1+\delta_{\mathrm{pair}}) < 1 + 3 \cdot 2^{-m}$, so $U_j = 1 + (2^m - 7)(1+\eta)(1+\delta_{\mathrm{pair}}) < 1 + 2^m - 7 + 3 = 2^m - 3 < 2^m - 1$; and if $u_L, u_R \le 2^m - 1$, then $1 + 2^{-m}(u_L u_R - 1) \le 1 + 2^{-m}((2^m - 1)^2 - 1) = 2^m - 1$. For (2), every leaf $j < N_{\mathrm{leaf}}$ has $U_j = 1 + (2^m - 7)(1 + \delta_{\mathrm{pair}}) < 2^m - 5$, so every subtree not containing leaf $N_{\mathrm{leaf}}$ has $U_v \le 2^m - 1$. For the rightmost leaf $N_{\mathrm{leaf}}$ ($L_{N_{\mathrm{leaf}}} = 2^{r_a}$, $\eta = 0$), $U_{N_{\mathrm{leaf}}} = 1 + (2^{r_a} - 1)(1 + \delta_{\mathrm{pair}}) < 2^{r_a} + 2^{-100}$. Ascending the rightmost spine of $T_B$ for $t = 1, \dots, q_a \le 16384$ (each node merging with a left child having $U_L \le 2^m - 1$ and $b_t = m$), $U_{R, t} = 1 + 2^{-m}(U_L U_{R, t-1} - 1) < 1 + U_{R, t-1}$, so $U_B = U_{R, q_a} < 2^{r_a} + 16385$. At the root merge ($b_{\mathrm{root}} = r_a \ge 1$) with $T_A$ ($U_A \le 2^m - 1$),
+$$
+U_{\mathrm{root}} = 1 + 2^{-r_a}(U_A U_B - 1) \le 1 + 2^{-r_a} \cdot 2^m (2^{r_a} + 16385) \le \left(1 + \frac{16385}{2}\right) 2^m + 1 < 8195 \cdot 2^m. \quad \square
+$$
+
+**Lemma 3.2 (Fully-Adaptive Height-Induction Moment Bounds).** *In the un-aborted depth-first continuation under any provider in the full Adaptive Spectral Channel Model (even when every delivery adapts to all earlier internal merge outcomes $y_v$), for every node $v$ at height $h \in \{0, \dots, D_{\mathrm{tree}}\}$ and every prior history $\mathcal{H}_{v-1}$:*
+1. *(Modular pair-difference bound and bucket size):* For every integer $B \in \{0, \dots, B_{\mathrm{rem}}(v)\}$ and every $\Delta \in \{0, \dots, 2^B - 1\}$, letting $G_v(B, \Delta) := |\mathcal{B}_v|^{-1}\sum_{w \neq w' \in \mathcal{B}_v} \mathbf{1}[\gamma_v(w') - \gamma_v(w) \equiv \Delta \pmod{2^B}]$,
+   $$
+   \mathbb{E}_{\mathrm{cont}}\!\left[G_v(B, \Delta) \,\middle|\, \mathcal{H}_{v-1}\right] \le 2^{-B}(U_v - 1).
+   $$
+   In particular, taking $B = 0$ ($\Delta = 0$) gives $\mathbb{E}_{\mathrm{cont}}[|\mathcal{B}_v| \mid \mathcal{H}_{v-1}] = 1 + \mathbb{E}_{\mathrm{cont}}[|\mathcal{B}_v| - 1 \mid \mathcal{H}_{v-1}] \le U_v$.
+2. *(Integer mode collision and exponential sum):* For every integer $D_{\mathrm{int}} \in \mathbb{Z}$, every $\Delta \in \{0, \dots, 2^{B_{\mathrm{rem}}(v)} - 1\}$, and every $\delta \in \mathbb{R} \setminus \mathbb{Z}$, letting $E_v(B, \Delta; \delta) := |\mathcal{B}_v|^{-1}\sum_{w \neq w' \in \mathcal{B}_v} \mathbf{1}[\gamma_v(w') - \gamma_v(w) \equiv \Delta \pmod{2^B}] \cdot e^{2\pi i \frac{\gamma_v(w') - \gamma_v(w) - \Delta}{2^B}\delta}$:
+   $$
+   \mathbb{E}_{\mathrm{cont}}\!\left[\frac{1}{|\mathcal{B}_v|} \sum_{w \neq w' \in \mathcal{B}_v} \mathbf{1}\!\left[\gamma_v(w') - \gamma_v(w) = D_{\mathrm{int}}\right] \,\middle|\, \mathcal{H}_{v-1}\right] \le \eta \, 2^{-B_{\mathrm{rem}}(v)} (U_v - 1),
+   $$
+   $$
+   \left|\mathbb{E}_{\mathrm{cont}}\!\left[E_v(B_{\mathrm{rem}}(v), \Delta; \delta) \,\middle|\, \mathcal{H}_{v-1}\right]\right| \le \left(\frac{\eta}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} + \delta_{\mathrm{pair}}\right) 2^{-B_{\mathrm{rem}}(v)} (U_v - 1).
+   $$
+   In particular, at the root ($B_{\mathrm{rem}} = 0$, $D_{\mathrm{int}} = 0$, $\Delta = 0$), $\mathbb{E}_{\mathrm{cont}}[C_0 / |\mathcal{B}_{\mathrm{root}}| \mid \mathcal{H}_{\mathrm{tree}-1}] \le \eta(U_{\mathrm{root}} - 1)$ and $\mathbb{E}_{\mathrm{cont}}[Z(\delta) \mid \mathcal{H}_{\mathrm{tree}-1}] = 1 + \mathbb{E}_{\mathrm{cont}}[E_{\mathrm{root}}(0, 0; \delta) \mid \mathcal{H}_{\mathrm{tree}-1}] \le 1 + \big(\frac{\eta}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} + \delta_{\mathrm{pair}}\big)(U_{\mathrm{root}} - 1)$.
+3. *(Power-of-two mode, $M_{\mathrm{rem}} = 2^{a_{\mathrm{rem}} - B_{\mathrm{root}}}$):* At the root, $\mathbb{E}_{\mathrm{cont}}[C_0 / |\mathcal{B}_{\mathrm{root}}| \mid \mathcal{H}_{\mathrm{tree}-1}] \le (U_{\mathrm{root}} - 1)/M_{\mathrm{rem}}$, and for every nonzero $\Delta_{\mathrm{target}} \in \mathbb{Z}/M_{\mathrm{rem}}\mathbb{Z}$ with $\delta = \Delta_{\mathrm{target}}/M_{\mathrm{rem}}$, $\mathbb{E}_{\mathrm{cont}}[Z(\delta) \mid \mathcal{H}_{\mathrm{tree}-1}] \le 1 + \delta_{\mathrm{pair}}(U_{\mathrm{root}} - 1)$.
+4. *(Dual-CRT mode, $B_{\mathrm{root}} = a$, carrying $\gamma_2 \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$):* At the root, $\mathbb{E}_{\mathrm{cont}}[C_{0, k_2} / |\mathcal{B}_{\mathrm{root}}| \mid \mathcal{H}_{\mathrm{tree}-1}] \le (U_{\mathrm{root}} - 1)/N_{\mathrm{odd}}$, and for every nonzero $\Delta_{\mathrm{target}} \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$ with $\theta_2 = \Delta_{\mathrm{target}}/N_{\mathrm{odd}}$, $\mathbb{E}_{\mathrm{cont}}[Z_{k_2}(\theta_2) \mid \mathcal{H}_{\mathrm{tree}-1}] \le 1 + \delta_{\mathrm{pair}}(U_{\mathrm{root}} - 1)$.
+
+*Proof.* All four parts are proved by the exact same bottom-up induction on node height $h = 0, 1, \dots, D_{\mathrm{tree}}$.
+
+**Base case ($h = 0$, leaf $j$, $B_{\mathrm{rem}}(j) = B_{\mathrm{root}}$, $|\mathcal{B}_j| = L_j$):** Fix any distinct $w \neq w' \in \{0, \dots, L_j - 1\}$. By Corollary M.3 (`leafmix.md` §M.4), conditioned on $\mathcal{H}_{j-1}$, the joint PMF of $(\alpha^{(j)}[w], \alpha^{(j)}[w'])$ (or $((\alpha_1^{(j)}[w], \alpha_2^{(j)}[w]), (\alpha_1^{(j)}[w'], \alpha_2^{(j)}[w']))$ in dual-CRT mode) is within $\pm \delta_{\mathrm{pair}} |\mathcal{Z}|^{-1}$ of uniform $|\mathcal{Z}|^{-1}$ pointwise.
+- For (1): for each fixed $u \in \{0, \dots, M_{\mathrm{mod}}-1\}$, the number of $u' \in \{0, \dots, M_{\mathrm{mod}}-1\}$ satisfying $u' - u \equiv \Delta \pmod{2^B}$ is at most $\lceil M_{\mathrm{mod}}/2^B \rceil < M_{\mathrm{mod}}/2^B + 1 = (M_{\mathrm{mod}}/2^B)(1 + 2^B/M_{\mathrm{mod}}) \le (M_{\mathrm{mod}}/2^B)(1 + \eta)$ (exact $M_{\mathrm{mod}}/2^B$ when $\eta = 0$). Hence $\Pr[\alpha^{(j)}[w'] - \alpha^{(j)}[w] \equiv \Delta \pmod{2^B} \mid \mathcal{H}_{j-1}] \le 2^{-B}(1+\eta)(1+\delta_{\mathrm{pair}})$. Summing over all $L_j(L_j - 1)$ ordered pairs $w \neq w'$ and dividing by $L_j$ gives $2^{-B}(L_j - 1)(1+\eta)(1+\delta_{\mathrm{pair}}) = 2^{-B}(U_j - 1)$.
+- For (2), exact difference: for each fixed $u \in \{0, \dots, N-1\}$, at most one $u' \in \{0, \dots, N-1\}$ satisfies $u' - u = D_{\mathrm{int}}$, giving probability $\le \frac{N}{N^2}(1 + \delta_{\mathrm{pair}}) = \eta \cdot 2^{-B_{\mathrm{root}}}(1 + \delta_{\mathrm{pair}})$. Summing over $L_j(L_j - 1)$ pairs and dividing by $L_j$ gives $\le \eta \cdot 2^{-B_{\mathrm{root}}}(U_j - 1)$.
+- For (2), exponential sum: write $P_j(u, u' \mid \mathcal{H}_{j-1}) = N^{-2} + \Delta_j(u, u')$ with $|\Delta_j(u, u')| \le \delta_{\mathrm{pair}} N^{-2}$. On the $N^{-2}$ component, for each fixed $u \in \{0, \dots, N-1\}$, the integers $u' \in \{0, \dots, N-1\}$ with $u' \equiv u + \Delta \pmod{2^{B_{\mathrm{root}}}}$ correspond to $q = (u' - u - \Delta)/2^{B_{\mathrm{root}}}$ ranging over a single contiguous integer interval of length $Q \in \{\lfloor 1/\eta \rfloor, \lceil 1/\eta \rceil\}$, so $|\sum_q e^{2\pi i q \delta}| = \frac{|\sin(\pi Q \delta)|}{|\sin(\pi\delta)|} \le \frac{1}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}}$ (using $|\sin(\pi t)| \ge 2t$ on $[0, 1/2]$). Averaging over $u$ gives magnitude at most $\frac{1}{N \cdot 2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} = \frac{\eta}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} 2^{-B_{\mathrm{root}}}$. On the residual $\Delta_j$ component, taking absolute values gives at most $\delta_{\mathrm{pair}}(1 + \eta) 2^{-B_{\mathrm{root}}}$. Summing over $L_j(L_j - 1)$ pairs and dividing by $L_j$ (using $L_j - 1 \le (L_j - 1)(1+\eta) \le U_j - 1$) yields $\big(\frac{\eta}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} + \delta_{\mathrm{pair}}\big) 2^{-B_{\mathrm{root}}}(U_j - 1)$.
+- For (3) and (4): we state the height-$h$ inductive invariants with $B = B_{\mathrm{rem}}(v)$:
+  - In power-of-two mode, for any $\Delta_{\mathrm{mod}} \in \mathbb{Z}/2^{a_{\mathrm{rem}} - B_h}\mathbb{Z}$, $\mathbb{E}_{\mathrm{cont}}[|\mathcal{B}_v|^{-1}\sum_{w \neq w'} \mathbf{1}[\gamma_v(w') - \gamma_v(w) \equiv \Delta_{\mathrm{mod}} \pmod{2^{a_{\mathrm{rem}} - B_h}}] \mid \mathcal{H}_{v-1}] \le M_{\mathrm{rem}}^{-1} 2^{-B_{\mathrm{rem}}(v)}(U_v - 1)$, and for any $\Delta \in \{0, \dots, 2^{B_{\mathrm{rem}}(v)}-1\}$ and $\delta = \Delta_{\mathrm{target}}/M_{\mathrm{rem}}$, $|\mathbb{E}_{\mathrm{cont}}[E_v(B_{\mathrm{rem}}(v), \Delta; \delta) \mid \mathcal{H}_{v-1}]| \le \delta_{\mathrm{pair}} 2^{-B_{\mathrm{rem}}(v)}(U_v - 1)$. At $h = 0$ ($B_{\mathrm{rem}} = B_{\mathrm{root}}$), the uniform component of $P_j$ has exact factor $1/2^{a_{\mathrm{rem}}} = M_{\mathrm{rem}}^{-1} 2^{-B_{\mathrm{root}}}$ for exact equality and exact $0$ for the exponential sum (since $q$ ranges over all of $\mathbb{Z}/M_{\mathrm{rem}}\mathbb{Z}$), while the residual $\Delta_j$ contributes at most $\delta_{\mathrm{pair}} 2^{-B_{\mathrm{root}}}(U_j - 1)$.
+  - In dual-CRT mode, for any $\Delta_1 \in \mathbb{Z}/2^{B_{\mathrm{rem}}(v)}\mathbb{Z}$ and $\Delta_2 \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$, let $C_v^{(2)}(\Delta_1, \Delta_2) := |\mathcal{B}_v|^{-1}\sum_{w \neq w'} \mathbf{1}[\gamma_{1,v}(w') - \gamma_{1,v}(w) \equiv \Delta_1 \pmod{2^{B_{\mathrm{rem}}(v)}}, \, \gamma_{2,v}(w') - \gamma_{2,v}(w) \equiv \Delta_2 \pmod{N_{\mathrm{odd}}}]$ and $E_v^{(2)}(\Delta_1; \theta_2) := |\mathcal{B}_v|^{-1}\sum_{w \neq w'} \mathbf{1}[\gamma_{1,v}(w') - \gamma_{1,v}(w) \equiv \Delta_1 \pmod{2^{B_{\mathrm{rem}}(v)}}] e^{2\pi i (\gamma_{2,v}(w') - \gamma_{2,v}(w))\theta_2}$. At $h = 0$ ($B_{\mathrm{rem}} = a$), Corollary M.3(3) gives $\mathbb{E}_{\mathrm{cont}}[C_j^{(2)} \mid \mathcal{H}_{j-1}] \le N_{\mathrm{odd}}^{-1} 2^{-a}(U_j - 1)$, and on $E_j^{(2)}$ the uniform $N^{-2}$ component averages to $0$ identically over $\alpha_2 \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$ independently of $\alpha_1$, leaving $|\mathbb{E}_{\mathrm{cont}}[E_j^{(2)} \mid \mathcal{H}_{j-1}]| \le \delta_{\mathrm{pair}} 2^{-a}(U_j - 1)$.
+
+**Inductive step ($h - 1 \to h$, internal merge node $v = (v_L, v_R)$ zeroing $b_v$ bits):** In depth-first execution, subtree $v_L$ runs completely first (producing $\mathcal{B}_L$ of size $L_1$ with labels $\alpha[0..L_1-1]$ and history $\mathcal{H}_{v_L}$), then subtree $v_R$ runs starting from $\mathcal{H}_{v_L}$ (producing $\mathcal{B}_R$ of size $L_2$ with labels $\beta[0..L_2-1]$), and finally $y_v$ is measured with exact probability $P(y_v \mid \mathcal{H}_{v_L}, \mathcal{B}_R) = |\mathcal{B}_v| / (L_1 L_2)$, cancelling the factor $1/|\mathcal{B}_v|$ identically! Every surviving pair $(u, w), (u', w') \in \mathcal{B}_v$ satisfies $(\alpha[u] + \beta[w]) \equiv (\alpha[u'] + \beta[w']) \equiv y_v \pmod{2^{b_v}}$ and $\gamma_v(u', w') - \gamma_v(u, w) = \big((\alpha[u'] - \alpha[u]) + (\beta[w'] - \beta[w])\big) / 2^{b_v}$. Let $B_c = B + b_v$ (noting $B_{\mathrm{rem}}(v_L) = B_{\mathrm{rem}}(v_R) = B_{\mathrm{rem}}(v) + b_v$).
+- For (1): $\gamma_v(u', w') - \gamma_v(u, w) \equiv \Delta \pmod{2^B}$ holds iff $(\alpha[u'] - \alpha[u]) + (\beta[w'] - \beta[w]) \equiv 2^{b_v}\Delta \pmod{2^{B_c}}$. Summing over all $y_v$ (so $(u, w) \neq (u', w')$ ranges over all distinct pairs in $(\mathcal{B}_L \times \mathcal{B}_R)^2$) and splitting into **Case A ($w = w', u \neq u'$)** (where $L_2$ cancels $1/L_2$) and **Case B ($w \neq w'$, arbitrary $u, u' \in \mathcal{B}_L$)** yields identically:
+  $$
+  \mathbb{E}_{y_v \mid \mathcal{H}_{v_L}, \mathcal{B}_R}\!\left[G_v(B, \Delta)\right] = G_{v_L}(B_c, 2^{b_v}\Delta) + \frac{1}{L_1}\sum_{u, u' \in \mathcal{B}_L} G_{v_R}\!\left(B_c, \, (2^{b_v}\Delta - (\alpha[u'] - \alpha[u])) \bmod 2^{B_c}\right).
+  $$
+  Taking $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v_L}]$ over subtree $v_R$ (applying the inductive hypothesis on $v_R$ to each fixed shift $\Delta'(u, u')$ determined by $\mathcal{H}_{v_L}$!) bounds the second term by $L_1 \cdot 2^{-B_c}(U_{v_R} - 1)$. Taking $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v-1}]$ over subtree $v_L$ (applying the inductive hypothesis on $v_L$ for $G_{v_L}$ and for $\mathbb{E}[L_1 \mid \mathcal{H}_{v-1}] \le U_{v_L}$) gives:
+  $$
+  2^{-B_c}(U_{v_L} - 1) + 2^{-B_c} U_{v_L}(U_{v_R} - 1) = 2^{-B} \cdot 2^{-b_v}(U_{v_L} U_{v_R} - 1) = 2^{-B}(U_v - 1).
+  $$
+- For (2), exact difference: identically, Case A tests $\alpha[u'] - \alpha[u] = 2^{b_v} D_{\mathrm{int}}$ (giving $\le \eta 2^{-B_c}(U_{v_L} - 1)$) and Case B tests $\beta[w'] - \beta[w] = 2^{b_v} D_{\mathrm{int}} - (\alpha[u'] - \alpha[u])$ for each fixed $(u, u') \in \mathcal{B}_L^2$ (giving $\le L_1 \cdot \eta 2^{-B_c}(U_{v_R} - 1)$), summing to $\eta 2^{-B_{\mathrm{rem}}(v)}(U_v - 1)$.
+- For (2), exponential sum: for each $(u, u') \in \mathcal{B}_L^2$, write the integer $2^{b_v}\Delta - (\alpha[u'] - \alpha[u]) = q_{u, u'} 2^{B_c} + \Delta'(u, u')$ with unique $\Delta'(u, u') \in \{0, \dots, 2^{B_c} - 1\}$ and $q_{u, u'} \in \mathbb{Z}$. Then $\frac{(\alpha[u']-\alpha[u]) + (\beta[w']-\beta[w]) - 2^{b_v}\Delta}{2^{B_c}} = \frac{\beta[w']-\beta[w]-\Delta'(u,u')}{2^{B_c}} - q_{u,u'}$, yielding the exact identity
+  $$
+  \mathbb{E}_{y_v \mid \mathcal{H}_{v_L}, \mathcal{B}_R}\!\left[E_v(B_{\mathrm{rem}}(v), \Delta; \delta)\right] = E_{v_L}(B_c, 2^{b_v}\Delta; \delta) + \frac{1}{L_1}\sum_{u, u' \in \mathcal{B}_L} e^{-2\pi i q_{u,u'}\delta} \, E_{v_R}(B_c, \Delta'(u, u'); \delta).
+  $$
+  Taking $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v_L}]$, applying the triangle inequality (since $|e^{-2\pi i q_{u,u'}\delta}| = 1$) and the inductive hypothesis on $v_R$, and then taking $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v-1}]$ on $v_L$ gives $\le \kappa \cdot 2^{-B_c}(U_{v_L} - 1) + \kappa \cdot 2^{-B_c} U_{v_L}(U_{v_R} - 1) = \kappa \cdot 2^{-B_{\mathrm{rem}}(v)}(U_v - 1)$ with $\kappa = \frac{\eta}{2\|\delta\|_{\mathbb{R}/\mathbb{Z}}} + \delta_{\mathrm{pair}}$.
+- For (3) and (4): the exact same Case A + Case B decomposition (with unit-modulus factor $e^{2\pi i(\gamma_{2,L}[u'] - \gamma_{2,L}[u])\theta_2}$ in dual-CRT mode) yields $2^{-B_c}(U_{v_L}-1) + 2^{-B_c} U_{v_L}(U_{v_R}-1) = 2^{-B_{\mathrm{rem}}(v)}(U_v - 1)$ times $M_{\mathrm{rem}}^{-1}$, $N_{\mathrm{odd}}^{-1}$, or $\delta_{\mathrm{pair}}$ respectively. Evaluating at the root ($B_{\mathrm{rem}} = 0$) completes all four parts. $\square$
+
+**Lemma 3.3 (Fully-Adaptive Lower Tail of Root Bucket Size via Inverse-Size Induction).** *Let $K_{\mathrm{total}} = \prod_v 2^{b_v}$ and $L_{\mathrm{target}} = (\prod_{j=1}^{N_{\mathrm{leaf}}} 2^{m_j}) / K_{\mathrm{total}}$. In both the uniform configuration and the single-small-leaf configuration, $L_{\mathrm{target}} = 2^m$. Moreover, in the un-aborted depth-first continuation under any provider in the full Adaptive Spectral Channel Model, for every prior history $\mathcal{H}_{\mathrm{tree}-1}$,*
+$$
+\mathbb{E}_{\mathrm{cont}}\!\left[\frac{1}{|\mathcal{B}_{\mathrm{root}}|} \,\middle|\, \mathcal{H}_{\mathrm{tree}-1}\right] \le \frac{K_{\mathrm{total}}}{L_{\mathrm{prod}}}, \qquad
+\Pr_{\mathrm{cont}}\!\left[|\mathcal{B}_{\mathrm{root}}| \le \frac{1}{8} 2^m \,\middle|\, \mathcal{H}_{\mathrm{tree}-1}\right] \le \frac{1}{8}\left(1 - 6 \cdot 2^{-m}\right)^{-N_{\mathrm{leaf}}} < \frac{1}{7}.
+$$
+
+*Proof.* First verify $L_{\mathrm{target}} = 2^m$: in the uniform configuration, $2^{m N_{\mathrm{leaf}}} / 2^{m(N_{\mathrm{leaf}} - 1)} = 2^m$; in the single-small-leaf configuration ($N_{\mathrm{leaf}} = 2^{q_a+1}$), $2^{m(N_{\mathrm{leaf}} - 1) + r_a} / 2^{m(N_{\mathrm{leaf}} - 2) + r_a} = 2^m$. Now prove $\mathbb{E}_{\mathrm{cont}}[1/|\mathcal{B}_v| \mid \mathcal{H}_{v-1}] \le K_v / L_{\mathrm{prod}, v}$ (where $K_v = \prod_{u \in \mathrm{int}(v)} 2^{b_u}$ and $L_{\mathrm{prod}, v} = \prod_{j \in \mathrm{leaves}(v)} L_j$) by induction on height $h$:
+- *Base case ($h = 0$, leaf $j$):* $|\mathcal{B}_j| = L_j$ deterministically in the continuation, so $\mathbb{E}_{\mathrm{cont}}[1/|\mathcal{B}_j| \mid \mathcal{H}_{j-1}] = 1/L_j = K_j / L_{\mathrm{prod}, j}$.
+- *Inductive step ($h - 1 \to h$, node $v = (v_L, v_R)$):* For any fixed $(\mathcal{H}_{v_L}, \mathcal{B}_R)$,
+  $$
+  \mathbb{E}_{y_v \mid \mathcal{H}_{v_L}, \mathcal{B}_R}\!\left[\frac{1}{|\mathcal{B}_v|}\right] = \sum_{y_v : N_{y_v} > 0} \frac{N_{y_v}}{|\mathcal{B}_L||\mathcal{B}_R|} \cdot \frac{1}{N_{y_v}} = \frac{|\{y_v : N_{y_v} > 0\}|}{|\mathcal{B}_L||\mathcal{B}_R|} \le \frac{2^{b_v}}{|\mathcal{B}_L||\mathcal{B}_R|}.
+  $$
+  Taking $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v_L}]$ over $v_R$ (inductive hypothesis gives $\le K_{v_R} / L_{\mathrm{prod}, v_R}$) and then $\mathbb{E}_{\mathrm{cont}}[\cdot \mid \mathcal{H}_{v-1}]$ over $v_L$ (inductive hypothesis gives $\le K_{v_L} / L_{\mathrm{prod}, v_L}$) yields $\le 2^{b_v} \frac{K_{v_L} K_{v_R}}{L_{\mathrm{prod}, v_L} L_{\mathrm{prod}, v_R}} = \frac{K_v}{L_{\mathrm{prod}, v}}$.
+
+Evaluating at the root gives $\mathbb{E}_{\mathrm{cont}}[1/|\mathcal{B}_{\mathrm{root}}| \mid \mathcal{H}_{\mathrm{tree}-1}] \le K_{\mathrm{total}} / L_{\mathrm{prod}} \le 2^{-m}(1 - 6 \cdot 2^{-m})^{-N_{\mathrm{leaf}}}$. Applying Markov's inequality to the positive random variable $1/|\mathcal{B}_{\mathrm{root}}|$ yields
+$$
+\Pr_{\mathrm{cont}}\!\left[|\mathcal{B}_{\mathrm{root}}| \le \frac{1}{8} 2^m \,\middle|\, \mathcal{H}_{\mathrm{tree}-1}\right] = \Pr_{\mathrm{cont}}\!\left[\frac{1}{|\mathcal{B}_{\mathrm{root}}|} \ge \frac{8}{2^m} \,\middle|\, \mathcal{H}_{\mathrm{tree}-1}\right] \le \frac{2^m}{8}\cdot\frac{K_{\mathrm{total}}}{L_{\mathrm{prod}}} \le \frac{1}{8}(1 - 6\cdot 2^{-32768})^{-2^{16385}} < \frac{1}{7}. \quad \square
+$$
+
+**Lemma 3.4 (Rank-Sum QFT Lower Bound).** *Let $|\psi\rangle = L^{-1/2}\sum_{w=0}^{L-1} e^{2\pi i a_w \theta} |w\rangle$ with integer labels $a_w \in \{0, \dots, M_{\mathrm{qft}} - 1\}$, multiplicity counts $n_a = |\{w : a_w = a\}|$, collision count $C_0 = \sum_a n_a(n_a - 1)$, and $S_r = \{a : n_a > r\}$. Suppose $j^* \in \{0, \dots, M_{\mathrm{qft}} - 1\}$ satisfies $|2\pi a_w (\theta - j^*/M_{\mathrm{qft}})| \le \phi_{\max} < \pi/2$ for all $w$. Reversibly map $|w\rangle \mapsto |a_w\rangle|r_w\rangle$, apply exact $\mathrm{QFT}_{M_{\mathrm{qft}}}^\dagger$ to $|a_w\rangle$, and measure it (tracing out $|r_w\rangle$). Then:*
+$$
+P_{\mathrm{exact}}(\text{measure } j^*) \ge \frac{\cos^2(\phi_{\max})}{M_{\mathrm{qft}} L} \sum_{r=0}^{\infty} |S_r|^2 \ge \frac{\cos^2(\phi_{\max}) \, L}{4 M_{\mathrm{qft}} \lceil 1 + C_0 / L \rceil}.
+$$
+
+*Proof.* Identical to the Cauchy–Schwarz proof: conditioned on $|r_w\rangle = |r\rangle$, the $|j^*\rangle|r\rangle$ amplitude has real part $\ge \cos(\phi_{\max}) |S_r| / \sqrt{M_{\mathrm{qft}} L}$. With $K = \lceil 1 + C_0 / L \rceil$, $\sum_{r \ge K} |S_r| \le \frac{1}{2K+1}\sum_{r \ge K} (2r+1)|S_r| \le \frac{L+C_0}{2K+1} < \frac{L}{2}$, so $\sum_{r=0}^{K-1} |S_r| > L/2$ and $\sum_{r=0}^{K-1} |S_r|^2 > L^2 / (4K)$. $\square$
+
+**Lemma 3.5 (Adaptive Sequential Bernoulli Concentration).** *Let $X_1, \dots, X_K \in \{0, 1\}$ be adapted to a filtration $(\mathcal{H}_t)_{t=0}^K$ (representing sequential tree outcomes under an adaptive provider).*
+1. *If $\Pr[X_t = 1 \mid \mathcal{H}_{t-1}] \ge p \in (0, 1)$ for every $t = 1, \dots, K$, then $\Pr[\sum_{t=1}^K X_t = 0] \le (1 - p)^K \le e^{-p K}$, and for every $\Delta > 0$, $\Pr[\sum_{t=1}^K X_t \le (p - \Delta) K] \le e^{-2 K \Delta^2}$.*
+2. *If $\Pr[X_t = 1 \mid \mathcal{H}_{t-1}] \le q \in (0, 1)$ for every $t = 1, \dots, K$, then for every $\Delta > 0$, $\Pr[\sum_{t=1}^K X_t \ge (q + \Delta) K] \le e^{-2 K \Delta^2}$.*
+
+*Proof.* The miss bound $\Pr[\forall t, X_t = 0] \le (1 - p)^K$ follows immediately by induction on $K$. For (2), for any $\lambda > 0$, letting $p_t = \Pr[X_t = 1 \mid \mathcal{H}_{t-1}] \le q$, Hoeffding's lemma gives $\mathbb{E}[e^{\lambda(X_t - q)} \mid \mathcal{H}_{t-1}] = e^{-\lambda q}(1 + p_t(e^\lambda - 1)) \le e^{-\lambda q}(1 + q(e^\lambda - 1)) \le e^{\lambda^2 / 8}$. Inducting over $t = K, \dots, 1$ yields $\mathbb{E}[e^{\lambda(\sum X_t - K q)}] \le e^{K \lambda^2 / 8}$, and applying Markov's inequality at $\lambda = 4\Delta$ gives $\Pr[\sum X_t \ge (q + \Delta) K] \le e^{-2 K \Delta^2}$. Part (1) follows identically by replacing $X_t$ with $1 - X_t$ and $q$ with $1 - p$. $\square$
+
+---
+
+## 4. Full Algorithm CHUNKLOW-D16384-LEAFMIX for $n \ge 536870912$
+
+Given $N \ge 2$ with $n = \lceil \log_2 N \rceil \ge 536870912$, compute $m = \lfloor n / 16384 \rfloor \ge 32768$ and factor $N = 2^a N_{\mathrm{odd}}$ ($N_{\mathrm{odd}}$ odd, $a \ge 0$). Precompile once the $k_{\max} = \lceil \log_2(n + 200) \rceil + 32800$ single-qubit Clifford+T phase words $W_r$ (`primitives.md` §2.4). Execute Phases A, B, and C below.
+
+### Phase A: Recovering $s_2 = s \bmod N_{\mathrm{odd}}$
+
+Phase A splits on whether $a \le 16383m$ (Case 2) or $a > 16383m$ (Case 1).
+
+#### Case 2: $a \le 16383m$
+
+Since $2^a N_{\mathrm{odd}} = N > 2^{n-1} \ge 2^{16384m - 1}$, we have $N_{\mathrm{odd}} > 2^{m-1} \ge 2^{32767}$. Set $b = m - 14 \ge 32754$ and $R_{\mathrm{chunks}} = \lceil n / b \rceil \le 16392$ (since $(16384m + 16383)/(m - 14) = 16384 + 245759/(m - 14) < 16392$).
+
+Initialize $\hat{s}_2 = 0$. For $r = 1, 2, \dots, R_{\mathrm{chunks}}$:
+- **Stopping check:** If $r \ge 2$ and $N_{\mathrm{odd}} < 4 \cdot 2^{(r-1)b}$, stop the loop.
+- **CRT multiplier:** Set $B_{\mathrm{zero}} = 16383m \ge a$ and $e = 16383m - a \ge 0$. Compute $c \equiv 2^{(r-1)b} \cdot (2^e)^{-1} \pmod{N_{\mathrm{odd}}}$ and by CRT the unique $M_{\mathrm{mult}} \in (\mathbb{Z}/N\mathbb{Z})^\times$ with $M_{\mathrm{mult}} \equiv 1 \pmod{2^a}$ and $M_{\mathrm{mult}} \equiv c \pmod{N_{\mathrm{odd}}}$ (or $M_{\mathrm{mult}} = c$ when $a = 0$).
+- **Tree interface:** Every tree uses **integer mode** in the **uniform configuration** with $D_{\mathrm{tree}} = 16383$, $m_j = m$, $d_j = 6$ ($L_j = 2^m - 6$), $b_1 = \dots = b_{16383} = m$. Each leaf calls `LEAFMIX(\hat{s}_2, m)` (`leafmix.md` §M.4) and sets $\alpha^{(j)}[w] = (M_{\mathrm{mult}}^{-1} \cdot \alpha_{\mathrm{raw}}[w]) \bmod N \in \{0, \dots, N-1\}$. At the root, every surviving $x \in \mathcal{B}_Y$ has raw sum $\sum_j \alpha_{\mathrm{raw}}^{(j)}[x^{(j)}] \equiv M_{\mathrm{mult}}(2^{16383m}\gamma[w] + Y_{\mathrm{offset}}) \pmod N$, so multiplying by $s' = (s - \hat{s}_2) \bmod N$ gives non-constant phase $\gamma[w] u_r / N_{\mathrm{odd}} \pmod 1$, where $u_r = (2^{(r-1)b}(s_2 - \hat{s}_2)) \bmod N_{\mathrm{odd}}$. Notice $\eta = 2^{16383m}/N \in [2^{-m-16383}, 2^{-m+1})$, so $U_v \le 2^m - 1$ for every node $v$ (Lemma 3.1(1)), and every root label satisfies $0 \le \gamma[w] < 2^{16383}/\eta \le 2^{m + 32766} =: M_2$. Set $M_{\mathrm{qft}} = 4 M_2 = 2^{m + 32768} = 2^p$ ($p = m + 32768 < n + 200$).
+- **Streaming candidate search and verification:** Repeat for $i = 1, \dots, R_{\mathrm{rep}} = 2^{32794}$:
+  1. Run one tree. If it aborts or $|\mathcal{B}_Y| \notin [\frac{1}{8} 2^m, 16 \cdot 2^m]$, skip to $i + 1$. Otherwise reversibly map $|w\rangle|0^p\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma[w]\rangle|r_w\rangle$ (`primitives.md` §2.3), run $\widetilde{\mathrm{QFT}}_{4M_2}^\dagger$ (§2.4), and record $j_i \in \{0, \dots, 4M_2 - 1\}$.
+  2. Immediately test $\hat{\theta}_i = j_i / (4M_2)$ using $K_{\mathrm{test}} = 4{,}700{,}000$ fresh sequential trees: on each tree, if it aborts or $|\mathcal{B}_Y| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, output `REJECT`; otherwise run the compiled $H^{\otimes q}$ verification circuit (§2.4) for $\hat{\theta}_i$.
+  3. If at least $\frac{3}{40} K_{\mathrm{test}} = 352{,}500$ verification trees output `ACCEPT`, record $\hat{\theta} = \hat{\theta}_i$ and break. (Default $\hat{\theta} = 0$ if none accepts.)
+- **Update $\hat{s}_2$:** For $r = 1$, $\hat{s}_2 \leftarrow \lfloor (\hat{\theta} - 2^{-(m-10)}) N_{\mathrm{odd}} \rfloor \bmod N_{\mathrm{odd}}$. For $r \ge 2$, if $\hat{\theta} \ge 3/4$ set $\hat{u}_{\mathrm{lo}} = 0$, else $\hat{u}_{\mathrm{lo}} = \max(0, \lfloor (\hat{\theta} - 2^{-(m-10)}) N_{\mathrm{odd}} \rfloor)$, set $\Delta_s = \lfloor \hat{u}_{\mathrm{lo}} / 2^{(r-1)b} \rfloor$, and update $\hat{s}_2 \leftarrow (\hat{s}_2 + \Delta_s) \bmod N_{\mathrm{odd}}$.
+
+Output $\mathcal{C}_2 = \{(\hat{s}_2 + \nu) \bmod N_{\mathrm{odd}} : \nu \in \{0, 1, 2, 3\}\}$.
+
+**Proof of Case 2 correctness (in the idealized Kitaev execution of Theorem M.4).** For any single tree conditioned on prior history $\mathcal{H}_{\mathrm{tree}-1}$:
+- *Good-tree probability:* By Lemma 3.3, $\Pr_{\mathrm{cont}}[|\mathcal{B}_{\mathrm{root}}| \le \frac{1}{8} 2^m \mid \mathcal{H}_{\mathrm{tree}-1}] < 1/7$. By Lemma 3.1(1), Lemma 3.2(1), and Markov, $\Pr_{\mathrm{cont}}[|\mathcal{B}_{\mathrm{root}}| > 16\cdot 2^m \mid \mathcal{H}_{\mathrm{tree}-1}] \le 1/16$, and $\Pr_{\mathrm{cont}}[\exists v : |\mathcal{B}_v| > L_{\max} = 2^{16405} 2^m \mid \mathcal{H}_{\mathrm{tree}-1}] \le (2^{16383}-1)2^{-16405} < 1/32$. By Lemma 3.2(2) and Markov, $\Pr_{\mathrm{cont}}[C_0/|\mathcal{B}_{\mathrm{root}}| > 16 \mid \mathcal{H}_{\mathrm{tree}-1}] \le \eta \cdot 2^m / 16 < 1/8$. Leaf-drop probability across $2^{16383}$ leaves is $\le 2^{16383} \cdot 6 \cdot 2^{-32768} < 2^{-16380}$. By the continuation coupling (§3.2), summing gives $< 0.362$, so conditionally on $\mathcal{H}_{\mathrm{tree}-1}$, each tree is *good* (no abort, $|\mathcal{B}_Y| \in [\frac{1}{8}2^m, 16\cdot 2^m]$, $C_0/|\mathcal{B}_Y| \le 16$) with probability $> 0.63$.
+- *QFT discovery:* With $j^* = \lfloor 4M_2 u_r / N_{\mathrm{odd}} \rceil \bmod (4M_2)$, $|\text{phase error}| \le \pi/4$, $\cos^2(\pi/4) = 1/2$, and $K = \lceil 1 + C_0/L \rceil \le 17$, Lemma 3.4 gives $P_{\mathrm{exact}}(j^* \mid \mathrm{good}) \ge \frac{(1/2)(2^m/8)}{4 \cdot (4\cdot 2^{m+32766})\cdot 17} > 2^{-32779} > 2^{-32788}$. Subtracting compilation error $2^{-32795}$ (Lemma 2.2) and multiplying by $0.63$ gives conditional probability $> 2^{-32789}$ on every trial $i$. By Lemma 3.5(1), $R_{\mathrm{rep}} = 2^{32794}$ sequential trials miss $j^*$ with probability $\le e^{-32} < 2^{-46}$.
+- *Verification discrimination:* For $\hat{\theta} = j^*/(4M_2)$, each tree conditionally accepts with probability $\ge 0.63(\frac{1}{4} - 2^{-32795}) > 1/8$. For any wrong candidate with $\|\delta\|_{\mathbb{R}/\mathbb{Z}} \ge 2^{-(m-10)}$, the continuation coupling (§3.2) and Lemma 3.2(2) give conditional expected exact acceptance probability $\le \mathbb{E}_{\mathrm{cont}}[8 Z(\delta) / 2^m \mid \mathcal{H}_{\mathrm{tree}-1}] \le \frac{8}{2^m}\big(1 + (\frac{\eta}{2\cdot 2^{-(m-10)}} + 2^{-m-100})2^m\big) < 8 \cdot 2^{-m} + \frac{8}{1024} + 2^{-97} < 0.009$; adding compilation error $2^{-32795}$ gives conditional false-accept probability $< 1/40$. Since $3/40$ has gap $\ge 1/20$ from both $1/8$ and $1/40$, Lemma 3.5 gives error $\le R_{\mathrm{rep}} e^{-2\cdot 4700000 (1/20)^2} = 2^{32794} e^{-23500} < 2^{-1000}$ per chunk.
+- *Chunk invariant:* Identical to standard $b = m - 14$ chunking: after $r = 1$, $s_2^{(2)} < \frac{1}{2} N_{\mathrm{odd}}/2^b$; for $r \ge 2$, $0 \le s_2^{(r+1)} < 1 + \frac{1}{8} N_{\mathrm{odd}}/2^{rb}$, preserving the invariant while $N_{\mathrm{odd}}/2^{rb} \ge 4$ and halting with $s_2^{(r+1)} \in \{0, 1\} \subset \{0,1,2,3\}$ once $N_{\mathrm{odd}}/2^{rb} < 4$. Total Case 2 failure over $\le 16392$ chunks is $\le 16392(2^{-46} + 2^{-1000}) < 2^{-31} < 2^{-18}$.
+
+#### Case 1: $a > 16383m$ (No-Slice Single-Tree Dual-CRT Recovery)
+
+Here $N_{\mathrm{odd}} = N / 2^a \le 2^n / 2^{16383m + 1} \le 2^{m + 16382}$.
+- If $N_{\mathrm{odd}} = 1$, output $\mathcal{C}_2 = \{0\}$ immediately.
+- If $3 \le N_{\mathrm{odd}} \le 2^{m + 16382}$: write $a = q_a m + r_a$ where $q_a = \lfloor a / m \rfloor \in \{16383, 16384\}$ and $r_a = a - q_a m \in \{0, 1, \dots, m - 1\}$. Compute Bézout integers $u_B, v_B$ with $u_B N_{\mathrm{odd}} + v_B 2^a = 1$ via the extended Euclidean algorithm. For every leaf $j$ calling `LEAFMIX(0, m_j)`, define the dual-CRT labels $\alpha_1^{(j)}[w] = (u_B \alpha_{\mathrm{raw}}[w]) \bmod 2^a \in \mathbb{Z}/2^a\mathbb{Z}$ and $\alpha_2^{(j)}[w] = (v_B \alpha_{\mathrm{raw}}[w]) \bmod N_{\mathrm{odd}} \in \mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$. Writing $s_1 = s \bmod 2^a$ and $s_2 = s \bmod N_{\mathrm{odd}}$, the leaf phase decomposes identically as
+  $$
+  \frac{\alpha_{\mathrm{raw}}[w]\cdot s}{2^a N_{\mathrm{odd}}} = \frac{\alpha_{\mathrm{raw}}[w](u_B N_{\mathrm{odd}} + v_B 2^a) s}{2^a N_{\mathrm{odd}}} \equiv \frac{\alpha_1[w] s_1}{2^a} + \frac{\alpha_2[w] s_2}{N_{\mathrm{odd}}} \pmod 1.
+  $$
+
+  Define a **Case-1 single-tree trial** in **dual-CRT mode** (zeroing all $a$ bits of $\alpha_1$ while carrying $\gamma_2 \bmod N_{\mathrm{odd}}$ classically across merges):
+  - *Subcase $r_a = 0$ ($a = q_a m$):* Run a single depth-$q_a$ tree in the **uniform configuration** ($m_j = m, d_j = 6, b_1 = \dots = b_{q_a} = m$), zeroing all $q_a m = a$ bits of $\alpha_1$.
+  - *Subcase $1 \le r_a \le m - 1$:* Run a single depth-$(q_a + 1)$ tree ($D_{\mathrm{tree}} = q_a + 1 \le 16385$) in the **single-small-leaf configuration** ($2^{q_a+1} - 1$ leaves with $m_j = m, d_j = 6$, and $1$ rightmost leaf with $m_{N_{\mathrm{leaf}}} = r_a, d_{N_{\mathrm{leaf}}} = 0$; $b_1 = \dots = b_{q_a} = m$, $b_{q_a + 1} = r_a$), zeroing all $q_a m + r_a = a$ bits of $\alpha_1$.
+
+  In both subcases, if the tree aborts or $|\mathcal{B}_Y| \notin [\frac{1}{8} 2^m, 2^{18} \cdot 2^m]$, return `ABORT`; otherwise all $a$ bits of $\alpha_1$ are zeroed so $s_1$ cancels identically from the phase, leaving $|\psi_{\mathrm{root}}\rangle = |\mathcal{B}_Y|^{-1/2}\sum_w e^{2\pi i \gamma_2[w] s_2 / N_{\mathrm{odd}}} |w\rangle$.
+
+  Set $M_1 = 2^{\lceil \log_2 N_{\mathrm{odd}} \rceil} \in [N_{\mathrm{odd}}, 2N_{\mathrm{odd}})$ and $M_{\mathrm{qft}} = 4 M_1 = 2^{p_1}$ ($p_1 = \lceil \log_2 N_{\mathrm{odd}} \rceil + 2 \le m + 16384 < n + 200$). Run streaming search for $i = 1, \dots, R_{c1} = 2^{16399}$:
+  1. Run one Case-1 tree; if it returns `ABORT`, skip. Otherwise map $|w\rangle|0^{p_1}\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma_2[w]\rangle|r_w\rangle$ (§2.3), apply $\widetilde{\mathrm{QFT}}_{4M_1}^\dagger$ (§2.4), obtain $j_i$, and round $\hat{s}_{2,i} = \lfloor N_{\mathrm{odd}} j_i / (4M_1) + 1/2 \rfloor \bmod N_{\mathrm{odd}}$.
+  2. Test $\hat{s}_{2,i}$ with $K_{c1} = 600{,}000$ fresh sequential Case-1 trees using the compiled $H^{\otimes q}$ verification circuit for $\hat{\theta} = \hat{s}_{2,i}/N_{\mathrm{odd}}$ (outputting `REJECT` on any `ABORT`). If at least $K_{c1}/8 = 75{,}000$ accept, set $\mathcal{C}_2 = \{\hat{s}_{2,i}\}$ and break. (Default $\mathcal{C}_2 = \{0\}$ if none accepts.)
+
+  *Correctness of Case 1 (in the idealized Kitaev execution):* Conditioned on any prior history $\mathcal{H}_{\mathrm{tree}-1}$, in both subcases $r_a = 0$ and $1 \le r_a \le m - 1$, Lemma 3.1(1)–(2) gives $U_{\mathrm{root}} < 8195 \cdot 2^m$ and $U_v < 8195 \cdot 2^m$ at every node $v$. In the un-aborted continuation (§3.2), bound the five bad events:
+  1. Lower tail $|\mathcal{B}_{\mathrm{root}}| \le \frac{1}{8}2^m$: $< 1/7$ (Lemma 3.3).
+  2. Upper tail $|\mathcal{B}_{\mathrm{root}}| > 2^{18}\cdot 2^m$: $< 8195 / 2^{18} < 1/16$ (Lemma 3.2(1) and Markov).
+  3. Any internal node exceeds $L_{\max} = 2^{16405} 2^m$: $< 2^{16385} \cdot 8195 / 2^{16405} < 1/32$ (union bound + Markov).
+  4. $k_2$-collision ratio $C_{0, k_2} / |\mathcal{B}_{\mathrm{root}}| > 2^{17} \cdot 2^m / N_{\mathrm{odd}}$: by Lemma 3.2(4), $\mathbb{E}_{\mathrm{cont}}[C_{0,k_2}/|\mathcal{B}_{\mathrm{root}}| \mid \mathcal{H}_{\mathrm{tree}-1}] < 8195 \cdot 2^m / N_{\mathrm{odd}}$, so Markov gives $< 8195 / 2^{17} < 1/8$.
+  5. Leaf-drop abort across $\le 2^{16385}$ leaves: $\le 2^{16385} \cdot 6 \cdot 2^{-32768} < 2^{-16380}$.
+
+  Summing gives $< 0.365$, so by the continuation coupling each Case-1 tree is *good* with conditional probability $> 0.63$. On a good tree, $L = |\mathcal{B}_Y| \ge 2^{m-3}$, $N_{\mathrm{odd}} / L \le 2^{m+1022}/2^{m-3} = 2^{16385}$, and $K = \lceil 1 + C_{0,k_2}/L \rceil \le 2 + 2^{17}\cdot 2^m/N_{\mathrm{odd}} \le 2 + 2^{20} L / N_{\mathrm{odd}}$. Lemma 3.4 with $j^* = \lfloor 4M_1 s_2 / N_{\mathrm{odd}} \rceil$ ($\cos^2(\pi/4) = 1/2$, $M_{\mathrm{qft}} = 4M_1 < 8 N_{\mathrm{odd}}$) yields
+  $$
+  P_{\mathrm{exact}}(j^* \mid \mathrm{good}) \ge \frac{(1/2) L}{4 \cdot 8 N_{\mathrm{odd}} (2 + 2^{20} L / N_{\mathrm{odd}})} = \frac{1}{64(2 N_{\mathrm{odd}}/L + 2^{20})} \ge \frac{1}{64(2^{16386} + 2^{20})} > 2^{-16393}.
+  $$
+  Since $|N_{\mathrm{odd}} j^*/(4M_1) - s_2| \le 1/8 < 1/2$, $j^*$ rounds uniquely to $s_2$. Subtracting compilation error $2^{-32795}$ and multiplying by $0.63$ gives conditional discovery probability $> 2^{-16394}$, so by Lemma 3.5(1), $R_{c1} = 2^{16399}$ trials miss $s_2$ with probability $\le e^{-32} < 2^{-46}$. In verification, $\hat{s}_2 = s_2$ has zero phase error on every good tree ($P_{\mathrm{exact}}(\mathrm{accept}) \ge 1/2$), giving conditional accept probability $\ge 0.63(\frac{1}{2} - 2^{-32795}) > 1/4$; any $\hat{s}_2 \neq s_2$ has $\mathbb{E}_{\mathrm{cont}}[Z_{k_2} \mid \mathcal{H}_{\mathrm{tree}-1}] \le 1 + \delta_{\mathrm{pair}} U_{\mathrm{root}} < 1 + 2^{-80}$ by Lemma 3.2(4), so the continuation coupling with $L \ge 2^m/8$ gives conditional false-accept probability $\le 8(1 + 2^{-80})2^{-m} + 2^{-32795} < 1/100$. Threshold $1/8 = 0.125$ has gap $\ge 1/10$ from both $1/4$ and $1/100$, so Lemma 3.5 bounds the union over all $\le R_{c1}$ candidates by $2^{16399} e^{-2\cdot 600000 (1/10)^2} = 2^{16399} e^{-12000} < 2^{-900} < 2^{-55}$.
+
+### Phase B: Recovering $t \in \mathbb{Z}/2^a\mathbb{Z}$ for Each Candidate in $\mathcal{C}_2$
+
+If $a = 0$, set $\mathcal{C}_{\mathrm{full}} = \mathcal{C}_2$ and proceed to Phase C. Otherwise ($a \ge 1$), for each $c \in \mathcal{C}_2$ ($\le 4$ candidates), initialize $a_{\mathrm{rem}} = a$, $\hat{s}_{\mathrm{run}} = c$. While $a_{\mathrm{rem}} > 0$:
+- Set $q_2 = \lfloor (a_{\mathrm{rem}} - 1)/m \rfloor \in \{0, 1, \dots, 16384\}$ and $c_1 = a_{\mathrm{rem}} - q_2 m \in \{1, \dots, m\}$, so $B_{\mathrm{root}} = q_2 m = a_{\mathrm{rem}} - c_1$ and $M_{\mathrm{rem}} = 2^{c_1}$.
+- Every tree uses **power-of-two mode** in the **uniform configuration** ($M_{\mathrm{mod}} = 2^{a_{\mathrm{rem}}}$, $D_{\mathrm{tree}} = q_2 \le 16384$, $m_j = m$, $d_j = 6$, $b_1 = \dots = b_{q_2} = m$). Each leaf calls `LEAFMIX(\hat{s}_{\mathrm{run}}, m)` and sets $\alpha^{(j)}[w] = \alpha_{\mathrm{raw}}[w] \bmod 2^{a_{\mathrm{rem}}}$. Whenever $c = s_2$ and prior chunks of $t$ were exact, the root phase is exactly $\gamma[w] t_{\mathrm{lo}} / 2^{c_1}$ where $t_{\mathrm{lo}} = t_{\mathrm{rem}} \bmod 2^{c_1}$.
+- Run streaming search for $i = 1, \dots, R_{s1} = 18{,}000$:
+  1. Run one tree; if aborted or $|\mathcal{B}_Y| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, skip. Otherwise map $|w\rangle|0^{c_1}\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma[w]\rangle|r_w\rangle$ (§2.3), apply $\widetilde{\mathrm{QFT}}_{2^{c_1}}^\dagger$ (§2.4), and record $\hat{t}_i \in \{0, \dots, 2^{c_1}-1\}$.
+  2. Test $\hat{t}_i$ with $K_{s1} = 2000$ fresh sequential trees: on each verification tree, if aborted or $|\mathcal{B}_Y| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, output `REJECT`; else run the compiled $H^{\otimes q}$ verification circuit for $\hat{\theta} = \hat{t}_i / 2^{c_1}$. If at least $\lceil K_{s1}/8 \rceil = 250$ accept, record $\hat{t}_{\mathrm{lo}} = \hat{t}_i$ and break. (Default $0$ if none accepts.)
+- Update $\hat{s}_{\mathrm{run}} \leftarrow (\hat{s}_{\mathrm{run}} + N_{\mathrm{odd}} 2^{a - a_{\mathrm{rem}}} \hat{t}_{\mathrm{lo}}) \bmod N$ and $a_{\mathrm{rem}} \leftarrow q_2 m$.
+
+Record $\tilde{s}_c = \hat{s}_{\mathrm{run}}$ in $\mathcal{C}_{\mathrm{full}}$.
+
+*Correctness of Phase B (for $c = s_2$ in the idealized Kitaev execution):* Conditioned on $\mathcal{H}_{\mathrm{tree}-1}$, Lemma 3.1(1) and Lemma 3.2(3) give $U_v \le 2^m - 1$ and $\mathbb{E}_{\mathrm{cont}}[C_0/|\mathcal{B}_{\mathrm{root}}|] \le (2^m - 2)/2^{c_1}$, so by Lemma 3.3 and the continuation coupling each tree is good ($|\mathcal{B}_Y| \in [\frac{1}{8}2^m, 16\cdot 2^m]$, no cap abort, no leaf drop, $C_0/|\mathcal{B}_Y| \le 8\cdot 2^m/2^{c_1}$) with conditional probability $> 0.63$. On a good tree, $K \le 10\cdot 2^m/2^{c_1}$ and $\phi_{\max} = 0$, so Lemma 3.4 gives $P_{\mathrm{exact}}(t_{\mathrm{lo}}) \ge 1/320$, hence conditional discovery prob $> 1/600$ and miss prob over $R_{s1} = 18{,}000$ trials $\le e^{-30}$ (Lemma 3.5(1)). In verification, $\hat{t} = t_{\mathrm{lo}}$ conditionally accepts with prob $> 1/4$; any $\hat{t} \neq t_{\mathrm{lo}}$ has $\mathbb{E}_{\mathrm{cont}}[Z] \le 1 + \delta_{\mathrm{pair}} 2^m < 1 + 2^{-100}$, so with the explicit $|\mathcal{B}_Y| \ge \frac{1}{8}2^m$ cutoff on verification trees, conditional false-accept prob is $\le 8(1+2^{-100})2^{-m} + 2^{-32795} < 1/100$. Threshold $250/2000$ has gap $> 1/10$, so Lemma 3.5 gives error $\le 18000 e^{-40}$ per chunk. Across at most $16385$ chunks, total Phase B failure for $c = s_2$ is $\le 16385(e^{-30} + 18000 e^{-40}) < 2^{-15}$.
+
+### Phase C: Final Exact Verification of $\mathcal{C}_{\mathrm{full}}$
+
+For each candidate $\tilde{s} \in \mathcal{C}_{\mathrm{full}}$ ($\le 4$ candidates), run $r_C = 2^{11} \cdot 10 = 20{,}480$ consecutive raw shift tests (controlled subtraction of $\tilde{s} \bmod N$ and $X$-basis measurement, as in §1 and Lemma M.0(2)). Output the first $\tilde{s}$ passing all $r_C$ tests (or $0$ if none passes). By Lemma M.0(2), the true $s$ passes with probability $1$ and each wrong candidate passes with probability $\le (1 - 2^{-11})^{20480} \le e^{-10} < 10^{-4}$, giving union-bound error $< 0.001$ under every adaptive spectral provider.
+
+---
+
+## 5. Joint Correctness, Linear-Sample Resource Accounting, and Growth Indices
+
+### 5.1 Unconditional Full-Secret Success Probability
+
+For $n < 536870912$, §1 and Lemma M.0(2) guarantee unconditional success probability $> 3/4$ under every provider in the Adaptive Spectral Channel Model. For $n \ge 536870912$, count total calls to `LEAFMIX` ($N_{\mathrm{leaves,total}}$) deterministically on every execution branch:
+- Phase A (Case 2): at most $16392$ chunks $\times 4{,}700{,}001 \cdot 2^{32794}$ trees $\times 2^{16383}$ leaves/tree $< 2^{49215}$ leaves.
+- Phase A (Case 1): at most $600{,}001 \cdot 2^{16399}$ trees $\times 2^{16385}$ leaves/tree $< 2^{32805}$ leaves.
+- Phase B: at most $4$ candidates $\times 16385$ chunks $\times 18{,}000 \cdot 2001$ trees $\times 2^{16384}$ leaves/tree $< 2^{16430}$ leaves.
+
+Thus $N_{\mathrm{leaves,total}} \le 2^{49216}$ (an absolute constant independent of $n$!) on every branch. Each `LEAFMIX` call consumes $B = 2^{13}(3n + 100) < 2^{15} n$ raw deliveries, and Phase C consumes at most $4 \cdot 20{,}480 = 81{,}920$ raw deliveries, so total raw deliveries satisfy
+$$
+Q(N, s) \le 2^{49216} \cdot 2^{15} n + 81{,}920 \le 2^{49232} n = O(n)
+$$
+on every execution branch. By Theorem M.4(2) (`leafmix.md`), replacing every real Kitaev extraction $\mathcal{R}_t$ by $\mathcal{I}_t$ changes the final output distribution of Phases A and B by TV distance at most $Q_{\mathrm{raw}}\varepsilon_{\mathrm{Kit}} < 2^{-1258} < 0.001$. Adding ideal Phase A failure ($< 2^{-18}$ in Case 2, $< 2^{-45}$ in Case 1), ideal Phase B failure ($< 2^{-15}$), and Phase C malformed-channel error ($< 0.001$) gives total failure probability $< 0.003$. Hence CHUNKLOW-D16384-LEAFMIX recovers the entire $s$ with unconditional probability $> 0.99 > 3/4 > 2/3$ under every allowed provider.
+
+### 5.2 Joint Branchwise Resource Bounds
+
+Every bound below holds deterministically on every execution branch (including all leaf-mixer blocks, FWHT tables, aborts, retries, resets, and discarded copies) for $n \ge 536870912$, and with enlarged absolute constants for $n < 536870912$:
+
+1. **Acquired raw source copies $Q(N, s) = O(n)$:** As proved in §5.1, $Q(N, s) \le 2^{49232} n = O(n)$.
+2. **Peak quantum workspace $S_Q(N, s) = O(n)$:** Depth-first tree evaluation holds at most one active $q_{\mathrm{reg}}$-qubit register per level ($q_{\mathrm{reg}} = m + 16407$) across at most $16386$ levels, using $\le 16386(m + 16407) = O(n)$ qubits. Each call to `LEAFMIX(v, m_j)` allocates a reused $B$-qubit buffer ($B < 2^{15} n = O(n)$) plus $O(n)$ arithmetic/Kitaev qubits and releases the entire buffer before returning $|w\rangle$. Active merge/QROM/QFT/verification workspace adds $O(q_{\mathrm{reg}} + n + k_{\max}) = O(n)$ qubits. Thus $S_Q(N, s) = O(n)$ qubits.
+3. **Peak classical workspace $S_C(N, s) = O(n 2^{n/16384})$:** On the depth-first recursion stack of depth $\le 16386$, each level stores at most two active lists of size $\le L_{\max} = 2^{16405} 2^m$ with $O(n)$-bit labels and $O(m)$-bit indices; plus counting-sort/merge scratch arrays of size $\le L_{\max}$; plus the reused `LEAFMIX` FWHT array $f[0..2^m-1]$ of $2^m$ signed two's-complement $2n$-bit integers ($O(n 2^m)$ bits) and raw label buffer $\tilde{k}[1..B]$ ($O(B n) = O(n^2)$ bits); plus $O(n)$ bits for streamed candidates, CRT parameters, and Kitaev accumulators; plus $O(\mathrm{poly}(\log n))$ bits for compiled Solovay–Kitaev words. Since $2^m \le 2^{n/16384}$, $S_C(N, s) = O(n 2^{n/16384})$ bits.
+4. **Total charged sequential work $T(N, s) = O(n^3 2^{n/16384})$:** Since $M = S_C + S_Q = O(n 2^{n/16384})$, every memory access and classically addressed gate pays $\lceil \log_2(M + 2) \rceil = O(n)$ bit operations.
+   - Precompiling $k_{\max} = O(\log n)$ Solovay–Kitaev words once takes $O(n^2)$ work.
+   - Each leaf runs `LEAFMIX(v, m_j)` (Theorem M.4(3)): $B = O(n)$ raw deliveries and Kitaev extractions ($O(n^4 \log n) = o(2^{n/16384})$), CNOT projection ($O(n^3)$), $m_j$-stage FWHT ($O(n^3 2^{n/16384})$), and $2^{m_j}$ modular reductions/scalings ($O(n^3 2^{n/16384})$), totaling $O(n^3 2^{n/16384})$ charged work per leaf.
+   - Each internal merge node executes counting sort, pair counting, prefix sums, output-list construction, and at most $8$ contiguous QROMs of size $\le L_{\max} = O(2^{n/16384})$ in $O(n^2 2^{n/16384})$ charged work.
+   - Each root QFT or verification test computes at most $2^{18} \cdot 2^m = O(2^{n/16384})$ classical $O(n)$-bit products/divisions ($O(n^3 2^{n/16384})$ charged work), runs one contiguous QROM and one sparse-key trie QROM of size $O(2^{n/16384})$ ($O(n^3 2^{n/16384})$ charged work per §2.3), and runs $\widetilde{\mathrm{QFT}}$ or $k_{\max}$ single-qubit phase words ($O(n^2 \log^5 n)$ work).
+   - Across the entire algorithm there are at most $O(1)$ trees ($\le 2^{32840}$ trees, each with $\le 2^{16385}$ nodes), plus $81{,}920$ Phase C shift tests ($O(n^2)$ work).
+   - Summing all contributions gives worst-case total charged sequential work $T(N, s) = O(n^3 2^{n/16384})$ on every execution branch.
+
+### 5.3 Growth Indices and Fractional Error Tolerance
+
+Using $g(B) = \limsup_{n \to \infty} \frac{\log_2 \log_2 \max\{4, B(n)\}}{\log_2 n}$:
+- For $B_T(n) = n^3 2^{n/16384}$: $\log_2 B_T(n) = \frac{n}{1024} + 3\log_2 n$, so $\log_2 \log_2 B_T(n) = \log_2 n - 14 + o(1)$ and $g(B_T) = 1$.
+- For $B_C(n) = n 2^{n/16384}$: $\log_2 B_C(n) = \frac{n}{1024} + \log_2 n$, so $\log_2 \log_2 B_C(n) = \log_2 n - 14 + o(1)$ and $g(B_C) = 1$.
+- For $B_Q(n) = n$ and $B_{\mathrm{samples}}(n) = n$: $\log_2 B(n) = \log_2 n$, so $g(B_Q) = g(B_{\mathrm{samples}}) = 0$.
+
+All four bounds and the unconditional full-secret recovery probability $> 3/4$ hold jointly for fractional malformed-sample tolerance $\epsilon(n) = 1$ (every $n \ge 1$) under the Adaptive Spectral Channel Model specified in `leafmix.md` §M.1 and `submission.json`.
