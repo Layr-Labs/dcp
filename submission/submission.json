@@ -1,16 +1,17 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "PSG4 q=7/10 denominator-scale: dominating the plain q=7/10 frontier point",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every integer N >= 2 and every s in Z/NZ, the single integer-profile quantum algorithm specified in proof.md Section 1 -- the q=7/10 denominator-scale program specified in proof.md Section 1 (eta=3/4, mu=1/4, nu=1, rho=1), with n=ceil(log2 N), L=log2 n, F=sqrt(n L), G=sqrt(n)L^(-3/8), J=sqrt(n)L^(-7/16), H=sqrt(n)L^(-1/2)log2 L -- recovers the entire secret s with unconditional probability at least 1-2^-8 > 2/3. In the charged Clifford+T bit-operation model of family-source.md (source copies at n+1 each, indexed-access addresses at ceil(log2(allocated+2)), all gate synthesis and every failed or discarded attempt counted), its worst-case total sequential work on every execution branch satisfies T(N,s) = O(2^((99/140)F + (3/4)G - (1/400)J)). The derived constants f=(1-2q^2)/(1+2q^2)=1/99, c=q/2+1/(4q)=99/140, lambda=eta(1-f^2)/f=2450/33, kappa_J=f*mu/(1-f^2)=99/39200, and the direct capacity certificate of proof.md Section 3 (F^2 coefficient (1-f^2)c^2=1/2, exact cancellation of the F*G and F*J cross terms, strictly positive F*H surplus 3118/3465k) hold exactly, so R <= ceil((99/140)F+(3/4)G-(99/39200)J+H) is selected and the internal H scale plus the O(L+log2 L) ledger is absorbed into at most (1/39200)J, giving the J coefficient -kappa_J+1/39200 = -1/400. H is an internal analytic scale and is never encoded as a structured term; every coefficient inside the exponential is the explicit rational shown. The leading scale (99/140)F has log2-of-log2 equal to (1/2)log2 n+(1/2)log2 L+O(1), so the exact growth index is 1/2 for every admissible hidden constant. This holds jointly with the classical-space, quantum-space and sample bounds below and the fifth tolerance claim, for the same algorithm on every branch.",
+      "evidence": [
+        "proof.md",
+        "family-source.md"
+      ],
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
-      "evidence": [
-        "proof.md"
-      ],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -21,25 +22,36 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
+              "coefficient": "99/140",
+              "nPower": "1/2",
+              "logPower": "1/2"
+            },
+            {
+              "coefficient": "3/4",
+              "nPower": "1/2",
+              "logPower": "-3/8"
+            },
+            {
+              "coefficient": "-1/400",
+              "nPower": "1/2",
+              "logPower": "-7/16"
             }
           ],
-          "nPower": "4",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
+      "statement": "For the same algorithm and configuration in proof.md (the q=7/10 denominator-scale program specified in proof.md Section 1 (eta=3/4, mu=1/4, nu=1, rho=1)), for every N >= 2 and every s in Z/NZ, the worst-case peak allocated classical workspace is S_C(N,s) = O(n^2) bits, with n=ceil(log2 N) and absolute hidden constants. This is family-source.md Section 9's unchanged polynomial classical bound at the new selected R, a sum of components each at most O(n^2) bits: at most 6n+1 live phase qubits each carrying an O(n)-bit signed label (O(n^2) total); K=O(n) decoder frequency/residue records of O(n) bits each (O(n^2)); the n+5 acquisition/extraction counters of O(log F_test)=O(log n) bits each (O(n log n)); recursion and budget snapshots of O(n*L) <= O(n^2) bits; the at-most-4096 found-string list; and the extra public roots g,j,h,ell,z and fixed-power binary-search intermediates of O(log n) bits each. No classical component is asserted to be smaller than family-source.md establishes, and the linear quantum-scratch guarantee is not reused as a linear classical-scratch guarantee. The envelope B_C(n)=n^2 has growth index exactly 0. This holds jointly with the stated time, quantum-space and sample bounds and the tolerance claim, with full-secret success probability at least 1-2^-8.",
+      "evidence": [
+        "proof.md",
+        "family-source.md"
+      ],
       "score": {
         "numerator": "0",
         "denominator": "1"
       },
-      "evidence": [
-        "proof.md"
-      ],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -55,14 +67,15 @@
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
+      "statement": "For the same algorithm and configuration in proof.md (the q=7/10 denominator-scale program specified in proof.md Section 1 (eta=3/4, mu=1/4, nu=1, rho=1)), for every N >= 2 and every s in Z/NZ, the worst-case peak allocated quantum workspace is S_Q(N,s) = O(n) qubits, with n=ceil(log2 N) and absolute hidden constants. This is family-source.md Section 9's linear quantum bound: a depth-first evaluation keeps at most 6n+1 live source-phase qubits, and every combiner, source-extraction and transform step uses O(n) additional scratch qubits that are released and reused. The envelope B_Q(n)=n has growth index exactly 0. This holds jointly with the stated time, classical-space and sample bounds and the tolerance claim, with full-secret success probability at least 1-2^-8.",
+      "evidence": [
+        "proof.md",
+        "family-source.md"
+      ],
       "score": {
         "numerator": "0",
         "denominator": "1"
       },
-      "evidence": [
-        "proof.md"
-      ],
       "structured": {
         "version": "dcp-bounds-v4",
         "comparator": "asymptotic-v1",
@@ -72,44 +85,56 @@
         "bound": {
           "coefficient": "1",
           "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [
-            {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
-            }
-          ],
           "nPower": "1",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same algorithm and configuration in proof.md (the q=7/10 denominator-scale program specified in proof.md Section 1 (eta=3/4, mu=1/4, nu=1, rho=1)), for every N >= 2 and every s in Z/NZ, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch -- enforced by the literal acquisition cap Qcap and including every rejected Fourier label, failed search, discarded copy and restart -- satisfies the UPPER BOUND Q(N,s) = O(2^((7/10)F - (147/2)G + (99/400)J)). This is an upper bound only; no exact equality or matching lower bound on Q is asserted. By proof.md Section 4, log2 Qcap <= R-u+O(L); because the first-feasible search selects R <= ceil(((99/140))F+((3/4))G-((99/39200))J+H) and the g,j,h corrections are fixed given n, the fixed-correction profile gives log2 Qcap <= (7/10)F - (147/2)G + (99/400)J + r(n) with r(n) <= 0 a proved non-positive H-scale remainder (the true first-feasible R can only make r(n) more negative), and dropping that non-positive remainder yields exactly the stated representative as an upper bound. Here (1-f)c=7/10 gives the leading coefficient, (1-f)/f=98 so the G coefficient is -eta((1-f)/f) = -147/2, and the J coefficient is -(1-f)kappa_J+mu = mu/(1+f) = 99/400; these are the exact coefficients of the declared envelope, which the selected R-u does not exceed. Each acquired copy additionally incurs its n+1 source cost inside the time bound. The leading scale (7/10)F has growth index exactly 1/2. Sample complexity is not a numeric objective; this holds jointly with the stated time and workspace bounds and the tolerance claim, with full-secret success probability at least 1-2^-8.",
       "evidence": [
-        "proof.md"
+        "proof.md",
+        "family-source.md"
+      ],
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "7/10",
+              "nPower": "1/2",
+              "logPower": "1/2"
+            },
+            {
+              "coefficient": "-147/2",
+              "nPower": "1/2",
+              "logPower": "-3/8"
+            },
+            {
+              "coefficient": "99/400",
+              "nPower": "1/2",
+              "logPower": "-7/16"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm and configuration in proof.md (the q=7/10 denominator-scale program specified in proof.md Section 1 (eta=3/4, mu=1/4, nu=1, rho=1)), the proved fractional error tolerance is epsilon(n)=0: the correctness and resource analysis assumes every acquired copy is an independent ideal coset state, and under that promise, for every N >= 2 and every s in Z/NZ, full-secret recovery succeeds with probability at least 1-2^-8 jointly with all four resource bounds. No positive corruption tolerance is asserted and no per-sample corruption probability is claimed; this states a clean-input guarantee and is not a proof that greater tolerance is impossible.",
+      "evidence": [
+        "proof.md",
+        "family-source.md"
       ],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
