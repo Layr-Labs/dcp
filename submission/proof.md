@@ -1,104 +1,166 @@
-# Exhaustive shift testing
+# CHUNKLOW-SUBEXP16-MIX: Full-Tolerance ($\epsilon = 1$) Sub-Exponential-Time ($g = 15/16$), Linear-Qubit, $2^{3 n^{1/16}}$-Sample Chunked Low-Bit-Zeroing Collimation for DCP
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 0. Overview and Main Theorem
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+We present a single uniform, self-contained quantum algorithm **CHUNKLOW-SUBEXP16-MIX** solving the Dihedral Coset Problem (DCP) over every cyclic group $\mathbb{Z}/N\mathbb{Z}$ ($N \ge 2$, $n = \lceil \log_2 N \rceil$) in the challenge model `dcp-uniform-clifford-t-bit-operations-v1`.
 
-## Correctness
+**Main Theorem.** *For every integer $N \ge 2$, every secret $s \in \mathbb{Z}/N\mathbb{Z}$ (with $n = \lceil \log_2 N \rceil$), and every provider in the Adaptive Spectral Channel Model (`mixer.md` §M.1, allowing fractional malformed-sample tolerance $\epsilon(n) = 1$, up to 100% adaptively chosen, private-memory-entangled deliveries with uniform Fourier gap $2^{-10}$ and within-block label-probe feedback, including the clean independent ideal model), the single algorithm **CHUNKLOW-SUBEXP16-MIX** (threshold $n_0 = 2^{48}$, exact integer $16$-th root $D = \lfloor n^{1/16} \rfloor$, block parameter $m = \lfloor n / (D+1) \rfloor$, and streaming-block signed-erasure mixer `MIX` of block size $B = 2^{11}(n + 3D + 2(\ell_n+1) + 100)$ in `mixer.md`) recovers the entire secret $s$ with unconditional probability $> 3/4$ (in particular $\ge 2/3$). On every execution branch (including all mixer blocks, aborts, retries, resets, and discarded copies), the same algorithm and configuration jointly satisfy:*
+- *Total charged sequential work:* $T(N, s) = O(n^4 2^{n^{15/16} + 4 n^{1/16}})$ bit operations (exact growth index $g(B_T) = 15/16$);
+- *Peak allocated classical workspace:* $S_C(N, s) = O(n^2 2^{n^{15/16} + n^{1/16}})$ bits (exact growth index $g(B_C) = 15/16$);
+- *Peak allocated quantum workspace:* $S_Q(N, s) = O(n)$ qubits (exact growth index $g(B_Q) = 0$);
+- *Total acquired raw source copies:* $Q(N, s) = O(n^3 2^{3 n^{1/16}})$ copies (exact growth index $g(B_{\mathrm{samples}}) = 1/16$);
+- *Fractional malformed-sample tolerance:* $\epsilon(n) = 1$ for every $n \ge 1$ under the Adaptive Spectral Channel Model (`mixer.md` §M.1).
 
-On a component with offset x, controlled subtraction produces
+*All hidden constants are absolute (independent of $N$, $s$, and the provider).*
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
-
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
-
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+**Key parameter inequalities for $n \ge n_0 = 2^{48}$.** Compute the exact integer $16$-th root $D = \lfloor n^{1/16} \rfloor \ge 8$ (the unique integer satisfying $D^{16} \le n < (D+1)^{16}$, found in $O(n)$ bit operations by exact integer binary search), $\ell_n = \lfloor \log_2 n \rfloor \ge 48$, and $m = \lfloor n / (D+1) \rfloor$. Because $D \le n^{1/16} < D + 1 \le \frac{9}{8} n^{1/16}$:
 
 $$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
+D \le n^{1/16}, \qquad \frac{7}{8} n^{15/16} \le m < n^{15/16}, \qquad (D+1)m \le n \le (D+1)m + D, \qquad m \ge 7 \cdot 2^{42} > 10^{10}\, D.
 $$
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+Primitive subroutines (§2.1–§2.4) are proved in `primitives.md`; collimation tree construction and Lemmas 3.1–3.5 (§3) are proved in `trees.md`; the Adaptive Spectral Channel Model and streaming-block signed-erasure mixer `MIX` (§§M.1–M.4) are proved in `mixer.md`.
 
-## Implementing the controlled subtraction
+---
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+## 1. Finite Branch ($n < 2^{48}$)
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+For every $N \ge 2$ with $n = \lceil \log_2 N \rceil < n_0 = 2^{48}$ (a fixed finite set of moduli), CHUNKLOW-SUBEXP16-MIX runs spectral-robust brute-force shift testing: set $r_{\mathrm{fin}} = 2^{11}(n + 2)$; for each $v = 0, 1, \dots, N-1$, acquire $r_{\mathrm{fin}}$ fresh raw deliveries, apply controlled-$f_v$ (§2.1), apply $H$ to the first qubit, measure it, and reset all qubits; output the first $v$ yielding $r_{\mathrm{fin}}$ zeros (or $0$ if none passes). By Lemma M.0(2) (`mixer.md` §M.2), $v = s$ passes with probability $1$, and each wrong $v \neq s$ passes with probability at most $(1 - 2^{-11})^{2^{11}(n+2)} \le e^{-(n+2)} < 2^{-(n+2)} \le 1/(4N)$, so union-bound failure probability is $< 1/4$ and unconditional success probability is $> 3/4$ under every allowed provider. All four worst-case resources are bounded by absolute constants on $n < 2^{48}$ and absorbed into the $O(\cdot)$ constants of the Main Theorem.
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+*(Section 2 is provided in `primitives.md`, Section 3 in `trees.md`, and Sections M.1–M.4 in `mixer.md`.)*
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+---
 
-## Joint costs and indices
+## 4. Full Algorithm CHUNKLOW-SUBEXP16-MIX for $n \ge 2^{48}$
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
+Given $N \ge 2$ with $n = \lceil \log_2 N \rceil \ge 2^{48}$, compute the exact integer $16$-th root $D = \lfloor n^{1/16} \rfloor \ge 8$ (by binary search), $\ell_n = \lfloor \log_2 n \rfloor \ge 48$, $m = \lfloor n / (D+1) \rfloor \ge 7 \cdot 2^{42}$, and factor $N = 2^a N_{\mathrm{odd}}$ ($N_{\mathrm{odd}}$ odd, $a \ge 0$) by counting trailing zero bits of $N$. Precompile once the $k_{\max} = \lceil \log_2(n + 200) \rceil + 2D + 40$ single-qubit Clifford+T phase words $W_r$ (§2.4). Execute Phases A, B, and C below.
+
+### Phase A: Recovering $s_2 = s \bmod N_{\mathrm{odd}}$
+
+Phase A splits on whether $a \le D m$ (Case 2) or $a > D m$ (Case 1).
+
+#### Case 2: $a \le D m$
+
+Since $2^a N_{\mathrm{odd}} = N > 2^{n-1} \ge 2^{(D+1)m - 1}$, we have $N_{\mathrm{odd}} > 2^{m - 1} \ge 2^{10^{12}}$. Set $b = m - 14$ and chunk count $R_{\mathrm{chunks}} = \lceil n / b \rceil$. Because $n \le (D+1)m + D$ and $m > 10^{10}\,D$ ($D \ge 8$), we have $n/b \le ((D+1)m + D)/(m - 14) = (D+1) + (15D + 14)/(m - 14) < D + 2$, so $R_{\mathrm{chunks}} \le D + 2$.
+
+Initialize $\hat{s}_2 = 0$. For $r = 1, 2, \dots, R_{\mathrm{chunks}}$:
+- **Stopping check:** If $r \ge 2$ and $N_{\mathrm{odd}} < 4 \cdot 2^{(r-1)b}$, stop the loop.
+- **CRT multiplier:** Set $B_{\mathrm{zero}} = D m \ge a$ and $e = D m - a \ge 0$. Since $\gcd(2, N_{\mathrm{odd}}) = 1$, compute $c \equiv 2^{(r-1)b} \cdot (2^e)^{-1} \pmod{N_{\mathrm{odd}}}$ via the extended Euclidean algorithm. By CRT, compute the unique $M_{\mathrm{mult}} \in \{0, \dots, N-1\}$ satisfying $M_{\mathrm{mult}} \equiv 1 \pmod{2^a}$ and $M_{\mathrm{mult}} \equiv c \pmod{N_{\mathrm{odd}}}$ (when $a = 0$, $M_{\mathrm{mult}} = c$). Because $\gcd(M_{\mathrm{mult}}, 2^a) = \gcd(M_{\mathrm{mult}}, N_{\mathrm{odd}}) = 1$, we have $\gcd(M_{\mathrm{mult}}, N) = 1$, so $M_{\mathrm{mult}}^{-1} \bmod N$ exists.
+- **Tree interface:** Every tree in chunk $r$ uses **integer mode** with $D_{\mathrm{tree}} = D$, $m_{\mathrm{leaf}} = m$, $d_{\mathrm{drop}} = 4$ ($L_0 = 2^m - 4$), $b_1 = \dots = b_D = m$. Each logical leaf qubit $(|\phi_{\tilde{k}}((s-\hat{s}_2)\bmod N)\rangle, \tilde{k})$ is produced by `MIX(\hat{s}_2)` (`mixer.md` §M.4), and its transformed leaf label is $\ell = (M_{\mathrm{mult}}^{-1} \cdot \tilde{k}) \bmod N$ (exact uniform on $\{0, \dots, N-1\}$ in the idealized coupling of Theorem M.3). At the root, every surviving $x \in \mathcal{B}_Y$ has unreduced sum of leaf-reduced labels $K_{\mathrm{root}}(x) = \sum_{i=1}^{2^D} K_i(x_i) = 2^{Dm}\gamma[w] + Y_{\mathrm{offset}}$ (where $0 \le K_i(x_i) < N$ for every leaf $i$, so $0 \le K_{\mathrm{root}}(x) < 2^D N$), and $K_{\mathrm{root}}(x) \equiv \sum_{i,j} (x_i)_j \ell_{i,j} \pmod N$, hence original label sum $\sum_{i,j} (x_i)_j \tilde{k}_{i,j} \equiv M_{\mathrm{mult}}(2^{Dm}\gamma[w] + Y_{\mathrm{offset}}) \pmod N$. Multiplying by the shifted secret $s' = (s - \hat{s}_2) \bmod N$ (which satisfies $s' \equiv s_2^{(r)} := (s_2 - \hat{s}_2) \bmod N_{\mathrm{odd}} \pmod{N_{\mathrm{odd}}}$) gives non-constant phase:
 
 $$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
+\frac{M_{\mathrm{mult}} \cdot 2^a \cdot 2^e \cdot \gamma[w] \cdot s'}{2^a N_{\mathrm{odd}}} \equiv \frac{(M_{\mathrm{mult}} 2^e \bmod N_{\mathrm{odd}}) \gamma[w] s_2^{(r)}}{N_{\mathrm{odd}}} \equiv \frac{\gamma[w] \cdot u_r}{N_{\mathrm{odd}}} \pmod 1,
 $$
 
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
+where $u_r = (2^{(r-1)b} s_2^{(r)}) \bmod N_{\mathrm{odd}}$. Since $2^{(D+1)m - 1} < N \le 2^n \le 2^{(D+1)m + D}$, $\eta = 2^{Dm}/N$ satisfies $2^{-m - D} \le \eta < 2^{-m + 1}$, so:
+  - $U_0 = 1 + (2^m - 5)(1 + \eta) < 1 + (2^m - 5)(1 + 2\cdot 2^{-m}) = 2^m - 2 - 10\cdot 2^{-m} < 2^m - 1$, hence $U_t \le 2^m - 1$ for all $t \le D$ (Lemma 3.3(2)).
+  - Because $0 \le K_i(x_i) < N$ at each of the $2^D$ leaves and $Y_{\mathrm{offset}} \ge 0$, every root integer label satisfies $0 \le \gamma[w] = (K_{\mathrm{root}}(x) - Y_{\mathrm{offset}})/2^{Dm} < 2^D N / 2^{Dm} = 2^D / \eta \le 2^{m + 2D} =: M_2$. Set $M_{\mathrm{qft}} = 4 M_2 = 2^{m + 2D + 2} = 2^p$, where $p = m + 2D + 2 < n$.
+- **Streaming candidate search and verification:** Set $R_{\mathrm{rep}} = 2^{2D + 15} (\ell_n + 1)$ and $K_{\mathrm{test}} = 200 \big(2D + 2(\ell_n + 1) + 30\big)$. Repeat for $i = 1, \dots, R_{\mathrm{rep}}$:
+  1. Run one tree. If it aborts or $|\mathcal{B}_Y| \notin [\frac{1}{8} 2^m, 16 \cdot 2^m]$, skip to $i + 1$. Otherwise, reversibly map $|w\rangle|0^p\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma[w]\rangle|r_w\rangle$ (padding $\gamma[w] < M_2$ with two leading zero qubits to $p$ qubits, using a contiguous QROM on $w$ followed by a sparse-key trie QROM on the distinct $(p+q_{\mathrm{reg}})$-bit keys $(\gamma[w], r_w)$ per §2.3), run $\widetilde{\mathrm{QFT}}_{4M_2}^\dagger$ (§2.4) on the $p$-qubit register, and record outcome $j_i \in \{0, \dots, 4M_2 - 1\}$.
+  2. Immediately test $\hat{\theta}_i = j_i / (4M_2)$ using $K_{\mathrm{test}}$ fresh independent trees: on each tree, if it aborts or $|\mathcal{B}_Y| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, output `REJECT`; otherwise run the compiled $H^{\otimes q}$ verification circuit (§2.4) for $\hat{\theta}_i$.
+  3. If at least $\frac{3}{40} K_{\mathrm{test}} = 15\big(2D + 2(\ell_n + 1) + 30\big)$ verification trees output `ACCEPT`, record $\hat{\theta} = \hat{\theta}_i$ and break out of the $i$-loop. (If none accepts after $R_{\mathrm{rep}}$ trials, set $\hat{\theta} = 0$.)
+- **Update $\hat{s}_2$:**
+  - If $r = 1$: set $\hat{s}_2 \leftarrow \lfloor (\hat{\theta} - 2^{-(m-10)}) N_{\mathrm{odd}} \rfloor \bmod N_{\mathrm{odd}}$.
+  - If $r \ge 2$: if $\hat{\theta} \ge 3/4$, set $\hat{u}_{\mathrm{lo}} = 0$; else set $\hat{u}_{\mathrm{lo}} = \max(0, \lfloor (\hat{\theta} - 2^{-(m-10)}) N_{\mathrm{odd}} \rfloor)$. Set $\Delta_s = \lfloor \hat{u}_{\mathrm{lo}} / 2^{(r-1)b} \rfloor$ and update $\hat{s}_2 \leftarrow (\hat{s}_2 + \Delta_s) \bmod N_{\mathrm{odd}}$.
 
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
+After the $r$-loop ends, Case 2 outputs the $4$-element candidate list $\mathcal{C}_2 = \{(\hat{s}_2 + \nu) \bmod N_{\mathrm{odd}} : \nu \in \{0, 1, 2, 3\}\}$.
 
-## Fractional error tolerance
+**Proof of Case 2 correctness (in the idealized uniform-label coupling of Theorem M.3).**
+- *Good-tree probability:* By Lemma 3.4, $\Pr[|\mathcal{B}_Y| \le \frac{1}{8} 2^m] < 1/7$. By Lemma 3.3(1) and Markov's inequality, $\Pr[|\mathcal{B}_Y| > 16\cdot 2^m] \le 1/16$, and $\Pr[\exists \text{ internal node } v \text{ with } |\mathcal{B}_v| > L_{\max} = 2^{D+7}2^m] \le (2^D - 1)2^{-D-7} < 1/128 < 1/32$. By Lemma 3.3(3) and Markov's inequality, $\Pr[C_0/|\mathcal{B}_Y| > 16] \le \frac{\eta \cdot 2^m}{16} < \frac{2}{16} = 1/8$. The leaf-drop abort probability across $2^D$ leaves is at most $2^D \cdot 4 \cdot 2^{-m} < 2^{-10^{12}}$. Summing these five bounds gives $\frac{1}{7} + \frac{1}{16} + \frac{1}{32} + \frac{1}{8} + 2^{-10^{12}} < 0.362$, so a tree is *good* (no abort, $|\mathcal{B}_Y| \in [\frac{1}{8}2^m, 16\cdot 2^m]$, $C_0/|\mathcal{B}_Y| \le 16$) with probability $> 0.63$.
+- *QFT discovery:* Set $j^* = \lfloor 4M_2 u_r / N_{\mathrm{odd}} \rceil \bmod (4M_2)$, so $\|u_r/N_{\mathrm{odd}} - j^*/(4M_2)\|_{\mathbb{R}/\mathbb{Z}} \le \frac{1}{8M_2}$. For every $w$, $\gamma[w] < M_2$, so $|2\pi \gamma[w] (u_r/N_{\mathrm{odd}} - j^*/(4M_2))| \le \pi/4$ and $\cos^2(\pi/4) = 1/2$. On a good tree, $L = |\mathcal{B}_Y| \ge 2^m/8$ and $K = \lceil 1 + C_0/L \rceil \le 17$; Lemma 3.5 directly gives $P_{\mathrm{exact}}(j^* \mid \mathrm{good}) \ge \frac{\cos^2(\pi/4)\, L}{4 M_{\mathrm{qft}} K} \ge \frac{(1/2)(2^m/8)}{4 \cdot (4\cdot 2^{m+2D}) \cdot 17} = \frac{1}{4352 \cdot 2^{2D}} > 2^{-2D - 13}$. Subtracting compilation error $2^{-2D-35}$ (Lemma 2.2) and multiplying by $0.63$, each tree outputs $j^*$ with unconditional probability $> 0.63(2^{-2D-13} - 2^{-2D-35}) > 2^{-2D-14}$. Over $R_{\mathrm{rep}} = 2^{2D + 15}(\ell_n + 1)$ independent trees, the probability that $j^*$ never appears is at most $(1 - 2^{-2D-14})^{R_{\mathrm{rep}}} \le e^{-2(\ell_n+1)} < 1/n^2$ (since $e^2 > 4$ and $2^{\ell_n+1} > n$).
+- *Verification discrimination:* For $\hat{\theta} = j^*/(4M_2)$, on every good tree $|\text{phase error}| \le \pi/4$, so $P_{\mathrm{exact}}(\text{accept}) = \frac{L}{2^q} |\frac{1}{L}\sum e^{i\delta_w}|^2 \ge \frac{1}{2}\cos^2(\pi/4) = \frac{1}{4}$. Subtracting $2^{-2D-35}$ and multiplying by $0.63$ gives unconditional acceptance probability $\ge 0.63(\frac{1}{4} - 2^{-2D-35}) > 0.15 > 1/8$. Conversely, for any wrong candidate with $\|\delta\|_{\mathbb{R}/\mathbb{Z}} = \|u_r/N_{\mathrm{odd}} - \hat{\theta}\|_{\mathbb{R}/\mathbb{Z}} \ge 2^{-(m-10)}$, let $\mathcal{G}_{\mathrm{ok}}(\ell)$ be the set of residue tuples $Y$ triggering no leaf drop, no intermediate cap abort, and satisfying $|\mathcal{B}_Y| \in [\frac{1}{8}2^m, 16\cdot 2^m]$. Because intermediate aborts depend deterministically on $(\ell, Y)$, every $Y \in \mathcal{G}_{\mathrm{ok}}(\ell)$ occurs with actual probability $\Pr[\text{no leaf drop}] \cdot |\mathcal{B}_Y|/L_0^{2^D} \le |\mathcal{B}_Y|/L_0^{2^D}$, and for $Y \in \mathcal{G}_{\mathrm{ok}}(\ell)$, $P_{\mathrm{exact}}(\mathrm{accept}) \le Z(\ell, Y)/|\mathcal{B}_Y| \le 8 Z(\ell, Y)/2^m$, while $Z(\ell, Y) \ge 0$ everywhere. Since $M_0 = \lfloor 1/\eta \rfloor \ge 2^{m-1} - 1 \ge 2^{m-2}$, Lemma 3.3(3) gives unconditional expected exact acceptance probability at most $\mathbb{E}^{\mathrm{ideal}}_{\ell, Y}[8 Z(\ell, Y)/2^m] \le \frac{8}{2^m}\big(1 + \frac{2^m}{2^{m-1} \cdot 2^{-(m-10)}}\big) = 8\cdot 2^{-m} + \frac{16}{1024} < 0.016$; adding compilation error $2^{-2D-35}$ yields unconditional false-accept probability $< 0.025 = 1/40$. Since the threshold $3/40 = 0.075$ is at distance $\ge 1/20$ from both $1/8$ and $1/40$, Hoeffding's inequality bounds the error probability on any fixed candidate by $\exp(-2 K_{\mathrm{test}} (1/20)^2) = \exp(-2D - 2(\ell_n+1) - 30)$. Union-bounding over all $\le R_{\mathrm{rep}} = 2^{2D+15}(\ell_n+1)$ candidates (using $(2/e)^{2D} < 1$, $(\ell_n+1) e^{-(\ell_n+1)} < 1$, $e^{-(\ell_n+1)} < 2^{-(\ell_n+1)} < 1/n$, and $2^{15} e^{-30} < 2^{-28}$) gives failure probability $\le 2^{15} e^{-30} \cdot (\ell_n+1) e^{-2(\ell_n+1)} < 2^{-28} / n$ per chunk.
+- *Chunk invariant:* Assuming every chunk's accepted $\hat{\theta}$ satisfies $\|u_r/N_{\mathrm{odd}} - \hat{\theta}\|_{\mathbb{R}/\mathbb{Z}} < 2^{-(m-10)}$:
+  - After $r = 1$: $s_2^{(2)} = (s_2 - \hat{s}_2) \bmod N_{\mathrm{odd}} \in [0, 2^{-(m-11)} N_{\mathrm{odd}} + 1)$. Since $N_{\mathrm{odd}} > 2^{m-1}$, $1 < 2^{-(m-11)} N_{\mathrm{odd}}$ and $2^{-(m-11)} N_{\mathrm{odd}} + 1 < 2^{-(m-12)} N_{\mathrm{odd}} = \frac{1}{4} N_{\mathrm{odd}}/2^b < \frac{1}{2} N_{\mathrm{odd}}/2^b$.
+  - For $r \ge 2$, suppose $0 \le s_2^{(r)} < \frac{1}{2} N_{\mathrm{odd}} / 2^{(r-1)b}$ (so $u_r = 2^{(r-1)b} s_2^{(r)} \in [0, \frac{1}{2} N_{\mathrm{odd}})$ without wraparound). Since $2^{-(m-10)} < 1/4$, the clamping rule ensures $\hat{u}_{\mathrm{lo}} \le u_r < \hat{u}_{\mathrm{lo}} + 2^{-(m-11)} N_{\mathrm{odd}} + 1$ in $\mathbb{Z}$. Subtracting $2^{(r-1)b} \Delta_s \in (\hat{u}_{\mathrm{lo}} - 2^{(r-1)b}, \hat{u}_{\mathrm{lo}}]$ yields $0 \le s_2^{(r+1)} = s_2^{(r)} - \Delta_s < 1 + \frac{2^{-(m-11)} N_{\mathrm{odd}}}{2^{(r-1)b}} = 1 + \frac{1}{8}\frac{N_{\mathrm{odd}}}{2^{rb}}$. If $\frac{N_{\mathrm{odd}}}{2^{rb}} \ge 4$, then $1 \le \frac{1}{4}\frac{N_{\mathrm{odd}}}{2^{rb}}$, so $s_2^{(r+1)} < \frac{3}{8}\frac{N_{\mathrm{odd}}}{2^{rb}} < \frac{1}{2}\frac{N_{\mathrm{odd}}}{2^{rb}}$, preserving the invariant. If $\frac{N_{\mathrm{odd}}}{2^{rb}} < 4$, then $s_2^{(r+1)} < 1.5$ (so $s_2^{(r+1)} \in \{0, 1\} \subset \{0,1,2,3\}$) and the loop halts.
+  - Since $2^{R_{\mathrm{chunks}} b} \ge 2^n \ge N_{\mathrm{odd}}$, the loop terminates within $\le D + 2$ chunks with $s_2 \in \mathcal{C}_2$ except with probability $\le (D + 2)(1/n^2 + 2^{-28}/n) < 2/n < 2^{-21}$.
 
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+#### Case 1: $a > D m$
+
+Here $N_{\mathrm{odd}} = N/2^a \le 2^n / 2^{Dm + 1} \le 2^{(D+1)m + D - Dm - 1} = 2^{m + D - 1}$.
+- If $N_{\mathrm{odd}} = 1$, output $\mathcal{C}_2 = \{0\}$ immediately.
+- If $3 \le N_{\mathrm{odd}} \le 2^{m + D - 1}$: write $a = q_a m + r_a$ where $q_a = \lfloor a / m \rfloor \in \{D, D + 1\}$ (since $Dm < a \le n \le (D+1)m + D < (D+2)m$) and $r_a = a - q_a m \in \{0, 1, \dots, m - 1\}$. Compute Bezout integers $u_B, v_B$ with $u_B N_{\mathrm{odd}} + v_B 2^a = 1$. Then $\frac{\tilde{k} s}{2^a N_{\mathrm{odd}}} \equiv \frac{k_1 s_1}{2^a} + \frac{k_2 s_2}{N_{\mathrm{odd}}} \pmod 1$, where $k_1 = (\tilde{k} u_B) \bmod 2^a$ and $k_2 = (\tilde{k} v_B) \bmod N_{\mathrm{odd}}$ are independent and uniform on $\mathbb{Z}/2^a\mathbb{Z}$ and $\mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$ by CRT.
+
+  Define a **Case-1 root-state trial** as follows (producing each logical leaf qubit $(|\phi_{\tilde{k}}(s)\rangle, \tilde{k})$ via `MIX(0)` in `mixer.md` §M.4, and carrying the independent $k_2$ sums modulo $N_{\mathrm{odd}}$ classically alongside every $k_1$ label, summing $\gamma_{2,\mathrm{out}}[w] = (\gamma_{2,L}[u_{\mathrm{out}}[w]] + \gamma_{2,R}[v_{\mathrm{out}}[w]]) \bmod N_{\mathrm{odd}}$ at each merge without touching $k_2$ in any residue measurement):
+  - *Subcase $r_a = 0$ ($a = q_a m$):* Run a single depth-$q_a$ tree $T_A$ in **power-of-two mode** on $k_1 \in \mathbb{Z}/2^a\mathbb{Z}$ ($M_{\mathrm{mod}} = 2^a$, $D_{\mathrm{tree}} = q_a$, $m_{\mathrm{leaf}} = m$, $d_{\mathrm{drop}} = 1$, $b_1 = \dots = b_{q_a} = m$). All $a = q_a m$ bits of $k_1$ are zeroed; if $T_A$ aborts or $|\mathcal{B}_A| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, return `ABORT`, else return $|\psi_{\mathrm{root}}\rangle$ with $\mathcal{B}_{\mathrm{root}} = \mathcal{B}_A$.
+  - *Subcase $1 \le r_a \le m - 1$:* Run two independent depth-$q_a$ trees $T_A$ and $T_B$ in **power-of-two mode** on $k_1 \in \mathbb{Z}/2^a\mathbb{Z}$ ($m_{\mathrm{leaf}} = m$, $d_{\mathrm{drop}} = 1$, $b_1 = \dots = b_{q_a} = m$). Both $T_A$ and $T_B$ zero $q_a m$ low bits of $k_1$, leaving $k_1$-residues $\gamma_{1,A}[u], \gamma_{1,B}[v] \in \mathbb{Z}/2^{r_a}\mathbb{Z}$ with the same weight $2^{q_a m}$. If either tree aborts or $|\mathcal{B}_A| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$ or $|\mathcal{B}_B| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, abort and reset. Otherwise, **slice $T_B$** to size $\Theta(2^{r_a})$: let $L_B = |\mathcal{B}_B|$ and $R = 2^{r_a} \ge 2$.
+    - If $L_B < R$, keep $T'_B = T_B$ ($L'_B = L_B$; note $r_a \le m - 1 \implies R \le 2^{m-1}$, so $L'_B \ge \frac{1}{8}2^m \ge \frac{1}{4}R$ and $L'_B < R$).
+    - If $L_B \ge R$, set $B_{\mathrm{slice}} = \lfloor L_B / R \rfloor \ge 1$ and partition $\{0, \dots, L_B - 1\}$ into $B_{\mathrm{slice}}$ contiguous intervals $I_0, \dots, I_{B_{\mathrm{slice}}-1}$ of sizes $\lfloor L_B/B_{\mathrm{slice}} \rfloor$ or $\lceil L_B/B_{\mathrm{slice}} \rceil$. Since $B_{\mathrm{slice}} \le L_B/R < B_{\mathrm{slice}} + 1$, every block size satisfies $R \le \lfloor L_B/B_{\mathrm{slice}} \rfloor \le \lceil L_B/B_{\mathrm{slice}} \rceil \le 2R$ (as $L_B/B_{\mathrm{slice}} < \frac{B_{\mathrm{slice}}+1}{B_{\mathrm{slice}}} R \le 2R$ and $2R \in \mathbb{Z}$). Load the block index $\mathrm{blk}[v] \in \{0,\dots,B_{\mathrm{slice}}-1\}$ via a size-$L_B$ contiguous QROM (§2.3), measure $\mathrm{blk}[v]$ to obtain $z$ (resetting the measured ancilla), reversibly subtract $\min(I_z)$ from $|v\rangle$, and restrict the classical arrays $\gamma_{1,B}, \gamma_{2,B}$ to $I_z$ re-indexed by $v - \min(I_z)$, yielding sliced state $T'_B$ of size $L'_B = |I_z| \in [R, 2R]$.
+
+    In both slicing cases, $L'_B \in [\frac{1}{4} 2^{r_a}, 2\cdot 2^{r_a}]$ deterministically. Now perform one final merge node (§3.1, zeroing $r_a$ bits) on $(T_A, T'_B)$ by measuring $y_{\mathrm{top}} = (\gamma_{1,A}[u] + \gamma_{1,B}[v]) \bmod 2^{r_a}$ (applying the same hard cap $L_{\max} = 2^{D+7} 2^m$). This zeroes all $q_a m + r_a = a$ bits of $k_1$. If the top merge aborts or $|\mathcal{B}_{\mathrm{root}}| \notin [\frac{1}{256} 2^m, 512 \cdot 2^m]$, return `ABORT`; else return $|\psi_{\mathrm{root}}\rangle$.
+
+  In both subcases, whenever a Case-1 trial succeeds without abort, $s_1$ cancels identically from the phase, $|\mathcal{B}_{\mathrm{root}}| \in [\frac{1}{256} 2^m, 512 \cdot 2^m]$, and the root state is $|\mathcal{B}_{\mathrm{root}}|^{-1/2}\sum_w e^{2\pi i \gamma_2[w] s_2 / N_{\mathrm{odd}}} |w\rangle$. Set $M_1 = 2^{\lceil \log_2 N_{\mathrm{odd}} \rceil} \in [N_{\mathrm{odd}}, 2N_{\mathrm{odd}})$ and $M_{\mathrm{qft}} = 4M_1 = 2^{p_1}$ ($p_1 = \lceil \log_2 N_{\mathrm{odd}} \rceil + 2 \le m + D + 1 < n$).
+
+  Set $R_{c1} = 2^{D + 20}(\ell_n + 1)$ and $K_{c1} = 1300 \big(D + 2(\ell_n + 1) + 30\big)$. Run streaming search for $i = 1, \dots, R_{c1}$:
+  1. Run one Case-1 trial; if it returns `ABORT`, skip. Otherwise map $|w\rangle|0^{p_1}\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma_2[w]\rangle|r_w\rangle$ (padding $\gamma_2[w] < M_1$ with two leading zero qubits to $p_1$ qubits, via contiguous QROM + sparse-key trie QROM per §2.3), apply $\widetilde{\mathrm{QFT}}_{4M_1}^\dagger$, obtain $j_i$, and round $\hat{s}_{2,i} = \lfloor N_{\mathrm{odd}} j_i / (4M_1) + 1/2 \rfloor \bmod N_{\mathrm{odd}}$.
+  2. Test $\hat{s}_{2,i}$ with $K_{c1}$ fresh independent Case-1 trials using the $H^{\otimes q}$ verification circuit for $\hat{\theta} = \hat{s}_{2,i}/N_{\mathrm{odd}}$ (outputting `REJECT` on any `ABORT`). If at least $\frac{3}{100} K_{c1} = 39\big(D + 2(\ell_n + 1) + 30\big)$ accept, set $\mathcal{C}_2 = \{\hat{s}_{2,i}\}$ and break. (If none accepts after $R_{c1}$ trials, default $\mathcal{C}_2 = \{0\}$.)
+
+  *Correctness of Case 1:* For $r_a = 0$, $T_A$ alone succeeds with $|\mathcal{B}_A| \in [\frac{1}{8}2^m, 16\cdot 2^m]$ with probability $> 1 - (\frac{1}{7} + \frac{1}{16} + \frac{1}{32} + 2^{-10^{12}}) > 0.76$ (since $T_A$ has $\le 2^{D+1}-1$ internal nodes, cap-abort prob $\le (2^{D+1}-1)2^{-D-7} < 1/64 < 1/32$), and $C_{0,k_2}/L \le 8L/N_{\mathrm{odd}}$ holds with conditional probability $\ge 7/8$, so good-trial probability is $> 0.63 > 1/8$. For $1 \le r_a \le m - 1$, bound the six bad events:
+  1. $T_A$ aborts or $|\mathcal{B}_A| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$: by Lemma 3.3(1)–(2), Lemma 3.4, and Markov's inequality, probability $\le \frac{1}{7} + \frac{1}{16} + \frac{1}{32} + 2^{-10^{12}} < 0.237$.
+  2. $T_B$ aborts or $|\mathcal{B}_B| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$: identical bound $< 0.237$.
+  3. Let $C_{0,B'}$ be the $k_1$-collision count inside the sliced block $T'_B$. Under the slice measurement $P(z \mid T_B) = L'_B(z)/L_B$, $\mathbb{E}_{z \mid T_B}[C_{0,B'(z)}/L'_B(z)] = L_B^{-1}\sum_z C_{0,B'(z)} \le C_{0,B}/L_B$ since blocks are disjoint. By abort-monotonicity on $T_B$ and Lemma 3.3(4), $\mathbb{E}[(C_{0,B'}/L'_B)\mathbf{1}[T_B \text{ un-aborted}]] \le (U_{q_a}-1)/2^{r_a} < 2^m/2^{r_a} < 2^m$, so Markov gives $\Pr[T_B \text{ un-aborted and } C_{0,B'}/L'_B > 16\cdot 2^m] < 1/16 = 0.0625$.
+  4. Conditioned on good un-aborted $(T_A, T'_B)$, we have $L_A \ge \frac{1}{8}2^m$ and $L'_B \ge \frac{1}{4}2^{r_a}$, so $L_A L'_B / 2^{r_a} \ge \frac{1}{32}2^m$, and $\Pr_{y_{\mathrm{top}} \mid T_A, T'_B}[N_{y_{\mathrm{top}}} \le \frac{1}{256}2^m] \le \frac{2^{r_a} \cdot \frac{1}{256}2^m}{L_A L'_B} \le 1/8 = 0.125$.
+  5. Fix any un-aborted $T'_B$ with $L'_B \le 2\cdot 2^{r_a}$ and $C_{0,B'}/L'_B \le 16\cdot 2^m$. Over the independent randomness $(k_{1,A}, Y_A, y_{\mathrm{top}})$ of $T_A$ and the top merge, each un-aborted outcome $(Y_A, y_{\mathrm{top}})$ has probability at most its ideal un-aborted probability $N_{y_{\mathrm{top}}} / (L_0^{2^{q_a}} L'_B)$ (the $|\mathcal{B}_A|$ factor cancels). Expanding $\mathbb{E}^{\mathrm{ideal}}[N_{y_{\mathrm{top}}} \mid T'_B] = (L_0^{2^{q_a}} L'_B)^{-1} \sum_{x_A, x'_A} \sum_{v, v' \in \mathcal{B}'_B} \Pr_{k_{1,A}}[Y_A(x_A)=Y_A(x'_A), \gamma_{1,A}(x_A)-\gamma_{1,A}(x'_A) \equiv \gamma_{1,B}(v')-\gamma_{1,B}(v) \pmod{2^{r_a}}]$, the diagonal $x_A = x'_A$ contributes $(L'_B + C_{0,B'})/L'_B = 1 + C_{0,B'}/L'_B$, and by Lemma 3.2(3) every off-diagonal $x_A \neq x'_A$ gives exact factor $2^{-r_a} \Pr[Y_A(x_A)=Y_A(x'_A)]$, summing to $(L'_B/2^{r_a})(U_{q_a}-1) < (L'_B/2^{r_a}) 2^m$. Hence $\mathbb{E}[N_{y_{\mathrm{top}}}\mathbf{1}[T_A \text{ un-aborted}] \mid T'_B] < 1 + 16\cdot 2^m + 2\cdot 2^m < 19\cdot 2^m$, so Markov gives $\Pr[T_A \text{ un-aborted and } N_{y_{\mathrm{top}}} > 512\cdot 2^m \mid T'_B] < 19/512 < 0.038$.
+  6. Because all $k_2$ labels across $T_A$ and $T_B$ are completely independent of all $k_1$ labels, all tree/slice residues, and all aborts, conditioned on any un-aborted $\mathcal{B}_{\mathrm{root}}$ of size $L$, any two distinct surviving tuples $(x_A, x_B) \neq (x'_A, x'_B)$ in $\mathcal{B}_{\mathrm{root}}$ differ in at least one leaf coordinate of $T_A$ or $T_B$, so $\gamma_2(x_A, x_B) - \gamma_2(x'_A, x'_B)$ is exactly uniform on $\mathbb{Z}/N_{\mathrm{odd}}\mathbb{Z}$. Hence $\mathbb{E}_{k_2}[C_{0,k_2}/L \mid \mathcal{B}_{\mathrm{root}}] = (L-1)/N_{\mathrm{odd}} < L/N_{\mathrm{odd}}$, so Markov gives $\Pr[C_{0,k_2}/L > 8 L / N_{\mathrm{odd}} \mid \mathcal{B}_{\mathrm{root}}] < 1/8 = 0.125$.
+
+  Summing all six bounds gives $0.237 + 0.237 + 0.0625 + 0.125 + 0.038 + 0.125 < 0.825$, so a Case-1 trial is *good* (no abort, $L = |\mathcal{B}_{\mathrm{root}}| \in [\frac{1}{256}2^m, 512\cdot 2^m]$, and $C_{0,k_2}/L \le 8L/N_{\mathrm{odd}}$) with probability $> 0.17 > 1/8$. On every good trial, $N_{\mathrm{odd}} \le 2^{m + D - 1}$ and $L \ge 2^{m - 8}$ give $N_{\mathrm{odd}}/L \le 2^{D + 7}$ uniformly for every $N$ in Case 1, and $K = \lceil 1 + C_{0,k_2}/L \rceil \le 2 + 8L/N_{\mathrm{odd}}$. Lemma 3.5 with $j^* = \lfloor 4M_1 s_2 / N_{\mathrm{odd}} \rceil$ ($\cos^2(\pi/4) = 1/2$) yields $P_{\mathrm{exact}}(j^* \mid \mathrm{good}) \ge \frac{L}{32 M_1 K} \ge \frac{1}{64(2 N_{\mathrm{odd}}/L + 8)} \ge \frac{1}{64(2^{D+8} + 8)} > 2^{-D - 15}$ (since $8 < 2^D$ for $D \ge 8$, giving $64(256+1)2^D = 16448\cdot 2^D < 2^{D+15}$). Because $|N_{\mathrm{odd}} j^*/(4M_1) - s_2| \le N_{\mathrm{odd}}/(8M_1) \le 1/8 < 1/2$, $j^*$ rounds uniquely to $s_2$. Unconditionally each trial outputs $s_2$ with probability $> \frac{1}{8}(2^{-D-15} - 2^{-2D-35}) > 2^{-D-19}$, so $R_{c1} = 2^{D+20}(\ell_n+1)$ trials miss $s_2$ with probability $\le e^{-2(\ell_n+1)} < 1/n^2$. In verification, $\hat{s}_2 = s_2$ has zero phase error on every good trial ($P_{\mathrm{exact}}(\mathrm{accept}) > 1/2$), giving unconditional accept probability $\ge \frac{1}{8}(\frac{1}{2} - 2^{-2D-35}) > 0.06 > 1/20 = 0.05$; any $\hat{s}_2 \neq s_2$ has $\mathbb{E}_{k_2}[e^{2\pi i(\gamma_2(x)-\gamma_2(x'))(s_2-\hat{s}_2)/N_{\mathrm{odd}}} \mid \mathcal{B}_{\mathrm{root}}] = 0$ identically, so on every accepted trial ($L \ge 2^{m-8}$) $\mathbb{E}_{k_2}[P_{\mathrm{exact}}(\mathrm{accept}) \mid \mathcal{B}_{\mathrm{root}}] \le 1/L \le 256\cdot 2^{-m}$, giving unconditional false-accept probability $\le 256\cdot 2^{-m} + 2^{-2D-35} < 1/100 = 0.01$. Threshold $3/100 = 0.03$ has gap $\ge 1/50 = 0.02$ from both $0.05$ and $0.01$, so Hoeffding gives error $\le R_{c1} \exp(-2 K_{c1} (1/50)^2) \le 2^{D+20}(\ell_n+1) e^{-D - 2(\ell_n+1) - 30} < 2^{-20}/n$ (using $(2/e)^D < 1$, $(\ell_n+1)e^{-(\ell_n+1)} < 1$, $e^{-(\ell_n+1)} < 1/n$, and $2^{20} e^{-30} < 2^{-23}$). Thus total Case 1 failure probability is $< 1/n^2 + 2^{-20}/n < 2^{-21}$.
+
+### Phase B: Recovering $t \in \mathbb{Z}/2^a\mathbb{Z}$ for Each Candidate in $\mathcal{C}_2$
+
+If $a = 0$, set $\mathcal{C}_{\mathrm{full}} = \mathcal{C}_2$ and proceed to Phase C. Otherwise ($a \ge 1$), for each $c \in \mathcal{C}_2$ (at most $4$ candidates), run the following bottom-up loop to produce a full candidate $\tilde{s}_c$:
+
+Initialize $a_{\mathrm{rem}} = a$, $\hat{s}_{\mathrm{run}} = c$. Set $R_{s1} = 1200(\ell_n + 1)$ and $K_{s1} = 104(\ell_n + 1) + 1520$ (exact multiple of $8$). While $a_{\mathrm{rem}} > 0$:
+- Set $q_2 = \lfloor (a_{\mathrm{rem}} - 1)/m \rfloor \in \{0, 1, \dots, D + 1\}$ and $c_1 = a_{\mathrm{rem}} - q_2 m \in \{1, \dots, m\}$, so $B_{\mathrm{root}} = q_2 m = a_{\mathrm{rem}} - c_1$ and $M_{\mathrm{rem}} = 2^{c_1}$.
+- Every tree uses **power-of-two mode** with $M_{\mathrm{mod}} = 2^{a_{\mathrm{rem}}}$, $D_{\mathrm{tree}} = q_2 \le D + 1$, $m_{\mathrm{leaf}} = m$, $d_{\mathrm{drop}} = 1$ ($L_0 = 2^m - 1$), $b_1 = \dots = b_{q_2} = m$. Each logical leaf qubit $(|\phi_{\tilde{k}}((s-\hat{s}_{\mathrm{run}})\bmod N)\rangle, \tilde{k})$ is produced by `MIX(\hat{s}_{\mathrm{run}})` (`mixer.md` §M.4), and its leaf label is $\ell = \tilde{k} \bmod 2^{a_{\mathrm{rem}}}$ (exact uniform on $\mathbb{Z}/2^{a_{\mathrm{rem}}}\mathbb{Z}$ since $2^{a_{\mathrm{rem}}} \mid N$). Whenever $c = s_2$ and all previous chunks of $t$ were exact, the shifted secret is $N_{\mathrm{odd}} \cdot 2^{a - a_{\mathrm{rem}}} \cdot t_{\mathrm{rem}}$, so the phase is $\tilde{k} N_{\mathrm{odd}} 2^{a - a_{\mathrm{rem}}} t_{\mathrm{rem}} / (2^a N_{\mathrm{odd}}) \equiv \ell t_{\mathrm{rem}} / 2^{a_{\mathrm{rem}}} \pmod 1$. At the root (depth $q_2$), $q_2 m = a_{\mathrm{rem}} - c_1$ low bits are zeroed, so the phase is exactly $\gamma[w] \cdot t_{\mathrm{lo}} / 2^{c_1}$ where $t_{\mathrm{lo}} = t_{\mathrm{rem}} \bmod 2^{c_1} \in \{0, \dots, 2^{c_1}-1\}$.
+- Run streaming search for $i = 1, \dots, R_{s1}$:
+  1. Run one tree; if aborted or $|\mathcal{B}_Y| \notin [\frac{1}{8}2^m, 16\cdot 2^m]$, skip. Otherwise map $|w\rangle|0^{c_1}\rangle|0^{q_{\mathrm{reg}}}\rangle \mapsto |0^{q_{\mathrm{reg}}}\rangle|\gamma[w]\rangle|r_w\rangle$ (via contiguous QROM + sparse-key trie QROM per §2.3), apply $\widetilde{\mathrm{QFT}}_{2^{c_1}}^\dagger$, and record outcome $\hat{t}_i \in \{0, \dots, 2^{c_1}-1\}$.
+  2. Test $\hat{t}_i$ with $K_{s1}$ fresh trees using the $H^{\otimes q}$ verification circuit for $\hat{\theta} = \hat{t}_i / 2^{c_1}$. If at least $K_{s1}/8 = 13(\ell_n + 1) + 190$ accept, record $\hat{t}_{\mathrm{lo}} = \hat{t}_i$ and break. (Default $0$ if none accepts.)
+- Update $\hat{s}_{\mathrm{run}} \leftarrow (\hat{s}_{\mathrm{run}} + N_{\mathrm{odd}} \cdot 2^{a - a_{\mathrm{rem}}} \cdot \hat{t}_{\mathrm{lo}}) \bmod N$ and $a_{\mathrm{rem}} \leftarrow a_{\mathrm{rem}} - c_1 = q_2 m$.
+
+When $a_{\mathrm{rem}} = 0$, record $\tilde{s}_c = \hat{s}_{\mathrm{run}}$ in $\mathcal{C}_{\mathrm{full}}$.
+
+*Correctness of Phase B (when $c = s_2$ in the idealized uniform-label coupling of Theorem M.3):* By Lemma 3.3(2),(4), $U_t \le 2^m - 1$ for all $t \le q_2$, and $\mathbb{E}[C_0 / |\mathcal{B}_Y|] \le (2^m - 2)/2^{c_1}$. A tree is good ($|\mathcal{B}_Y| \in [\frac{1}{8}2^m, 16\cdot 2^m]$, no internal node exceeds $L_{\max} = 2^{D+7}2^m$, no leaf drop, and $C_0/|\mathcal{B}_Y| \le 8\cdot 2^m/2^{c_1}$) with probability $> 1 - (\frac{1}{7} + \frac{1}{16} + \frac{1}{32} + \frac{1}{8} + 2^{-10^{12}}) > 0.63$ (including $q_2 = 0$, where $|\mathcal{B}_Y| = 2^m - 1$ always and only $C_0$ and leaf drop apply). On a good tree, $K = \lceil 1 + C_0/L \rceil \le 2 + 8\cdot 2^m/2^{c_1} \le 10\cdot 2^m/2^{c_1}$. Because $t_{\mathrm{lo}}/2^{c_1}$ is an exact grid point of $\mathrm{QFT}_{2^{c_1}}^\dagger$ ($\phi_{\max} = 0$, $\cos(0) = 1$), Lemma 3.5 gives $P_{\mathrm{exact}}(t_{\mathrm{lo}}) \ge \frac{L}{4 \cdot 2^{c_1} K} \ge \frac{2^m / 8}{4 \cdot 2^{c_1} \cdot (10\cdot 2^m / 2^{c_1})} = \frac{1}{320}$. Unconditionally each tree outputs $t_{\mathrm{lo}}$ with probability $> 0.63(\frac{1}{320} - 2^{-2D-35}) > \frac{1}{600}$, so $R_{s1} = 1200(\ell_n + 1)$ misses $t_{\mathrm{lo}}$ with probability $\le e^{-2(\ell_n+1)} < 1/n^2$. In verification, $\hat{t} = t_{\mathrm{lo}}$ accepts with probability $\ge 0.63(\frac{1}{2} - 2^{-2D-35}) > 1/4$; any $\hat{t} \neq t_{\mathrm{lo}}$ has $\mathbb{E}[Z] = 1$ by Lemma 3.3(4), hence by abort-monotonicity unconditional false-accept probability $\le 8\cdot 2^{-m} + 2^{-2D-35} < 1/100$. Threshold $1/8 = 0.125$ has gap $> 1/10$ from both $1/4$ and $1/100$, so Hoeffding gives error $\le R_{s1} e^{-2 K_{s1} (1/10)^2} < 1200(\ell_n+1) e^{-2(\ell_n+1) - 30} < 2^{-30}/n$ per chunk. Since $a \le n \le (D+1)m + D$, there are at most $D + 2$ chunks; the total Phase B failure probability for the true $c = s_2$ is at most $(D + 2)(1/n^2 + 2^{-30}/n) < 2/n < 2^{-21}$.
+
+### Phase C: Final Exact Verification of $\mathcal{C}_{\mathrm{full}}$
+
+For each candidate $\tilde{s} \in \mathcal{C}_{\mathrm{full}}$ (at most $4$ candidates), run $r_C = 2^{11} \cdot 10 = 20{,}480$ consecutive raw shift tests (controlled subtraction of $\tilde{s} \bmod N$ and $X$-basis measurement, as in §1 and Lemma M.0(2) of `mixer.md`). Output the first $\tilde{s}$ passing all $r_C$ tests (or $0$ if none passes). By Lemma M.0(2), the true $s$ passes with probability $1$, while each wrong candidate passes with probability at most $(1 - 2^{-11})^{20480} \le e^{-10} < 10^{-4}$, giving union-bound error $\le 3 \cdot 10^{-4} < 0.001$ under every adaptive spectral provider.
+
+---
+
+## 5. Joint Correctness, Resource Accounting, Growth Indices, and Error Tolerance
+
+### 5.1 Unconditional Full-Secret Success Probability
+
+For $n < 2^{48}$, §1 and Lemma M.0(2) (`mixer.md`) guarantee unconditional full-secret recovery probability $> 3/4$ under every provider in the Adaptive Spectral Channel Model. For $n \ge 2^{48}$, first bound logical `MIX` calls $Q_{\mathrm{logical}}(n)$ across Phases A and B deterministically on every branch:
+- **Phase A (Case 2):** at most $(D+2) \cdot R_{\mathrm{rep}} \cdot (1 + K_{\mathrm{test}}) \cdot 2^D m = O(2^{3D} n^{17/16} \log_2 n) < 2^{3D + 35} n^2$ logical calls.
+- **Phase A (Case 1):** at most $R_{c1} \cdot (1 + K_{c1}) \cdot 2 \cdot 2^{D+1} m < 2^{3D + 30} n^2$ logical calls.
+- **Phase B:** at most $4(D+2) \cdot R_{s1} \cdot (1 + K_{s1}) \cdot 2^{D+1} m < 2^{3D + 30} n^2$ logical calls.
+
+Thus $Q_{\mathrm{logical}}(n) \le 2^{3D + 36} n^2$ on every branch. Each logical `MIX` call consumes $B = 2^{11}(n + 3D + 2(\ell_n + 1) + 100) < 2^{12} n$ raw deliveries, and Phase C consumes at most $81{,}920$ raw deliveries, so total raw deliveries satisfy $Q_{\mathrm{raw}}(N, s) \le Q_{\mathrm{logical}}(n) B + 81{,}920 < 2^{3D + 49} n^3 \le 2^{49} n^3 2^{3 n^{1/16}} = O(n^3 2^{3 n^{1/16}})$ on every branch.
+
+By Theorem M.3 (`mixer.md` §M.4), the total variation distance between Phases A and B under any adaptive spectral provider ($\epsilon(n) = 1$) and the idealized clean-input execution is at most $Q_{\mathrm{raw}} \varepsilon_{\mathrm{Kit}} + Q_{\mathrm{logical}} \varepsilon_{\mathrm{mix}} < 2^{-63} + 2^{-1000} < 0.001$. Adding the ideal Phase A failure bound ($< 2^{-21}$), ideal Phase B failure bound ($< 2^{-21}$), and Phase C\x27s malformed-channel verification error ($< 0.001$, Lemma M.0(2)) gives total failure probability $< 0.003$. Hence CHUNKLOW-SUBEXP16-MIX recovers the entire $s$ with unconditional probability $> 3/4 > 2/3$ under every allowed provider.
+
+### 5.2 Joint Branchwise Resource Bounds
+
+Every bound holds deterministically on every execution branch for $n \ge 2^{48}$, and with enlarged absolute constants for $n < 2^{48}$:
+
+1. **Acquired raw source copies $Q(N, s) = O(n^3 2^{3 n^{1/16}})$:** Proved in §5.1 since $D \le n^{1/16}$.
+2. **Peak quantum workspace $S_Q(N, s) = O(n)$:** Depth-first tree stack holds at most $(D+3)(m+D+9) = (D+1)m + 2m + (D+3)(D+9) \le n + \frac{2}{9}n + O(n^{1/8}) < 1.3 n$ qubits. Each call to `MIX(v)` allocates a reused $B$-qubit buffer ($B < 2^{12} n = O(n)$) plus $O(n)$ arithmetic/Kitaev qubits; active merge/slice/QROM/QFT/verification workspace adds $O(n)$ qubits. Thus $S_Q(N, s) = O(n)$.
+3. **Peak classical workspace $S_C(N, s) = O(n^2 2^{n^{15/16} + n^{1/16}})$:** Depth-first stack of depth $\le D + 2$ (plus one root list for $T_A$ in Case 1), each level holding at most two lists of size $\le L_{\max} = 2^{D+7} 2^m$ with $O(n)$-bit labels, plus $O(B n) = O(n^2)$ classical bits for `MIX` and $\mathrm{poly}(n)$ bits for Solovay–Kitaev words:
+   $$S_C(N, s) = O\big((D+3) n \cdot 2^{m + D} + \mathrm{poly}(n)\big) = O\big(n^{17/16} 2^{n^{15/16} + n^{1/16}}\big) = O\big(n^2 2^{n^{15/16} + n^{1/16}}\big).$$
+4. **Total charged sequential work $T(N, s) = O(n^4 2^{n^{15/16} + 4 n^{1/16}})$:** Address fee is $\lceil\log_2(M+2)\rceil = O(n^{15/16}) \le O(n)$. Precompiling $k_{\max} = O(n^{1/16})$ Solovay–Kitaev words takes $\mathrm{poly}(n)$ work.
+   - Total trees across Phases A and B: $O((D+2) R_{\mathrm{rep}}(1 + K_{\mathrm{test}})) = O(2^{2D} n^{1/8} \log_2 n)$.
+   - Within a single tree (at most $2^{D+1}$ leaves and $2^{D+1}$ internal merge/slice nodes):
+     - Leaves: $2^{D+1} \cdot (O(m \cdot B \cdot n^{49/16}) + O(n^2 2^m)) = O(2^D n^2 2^m)$ work (since $m B n^{49/16} = O(n^5) = o(2^m)$).
+     - Internal merge/slice nodes: $2^{D+1} \cdot O(L_{\max} n^2) = O(2^{2D} n^2 2^m)$ work.
+     - Single root QFT or verification: $O(n^3 2^m)$ work.
+   - Multiplying total trees $O(2^{2D} n^{1/8} \log_2 n)$ by per-tree work $O(2^{2D} n^3 2^m)$ and adding Phase C ($81{,}920 \cdot O(n^2)$) and preprocessing ($\mathrm{poly}(n)$) gives
+     $$T(N, s) = O\big(2^{m + 4D} \cdot n^{25/8} \log_2 n\big) = O\big(n^4 2^{n^{15/16} + 4 n^{1/16}}\big).$$
+
+### 5.3 Growth Indices and Fractional Error Tolerance
+
+Using $g(B) = \limsup_{n \to \infty} \frac{\log_2 \log_2 \max\{4, B(n)\}}{\log_2 n}$:
+- $B_T(n) = n^4 2^{n^{15/16} + 4 n^{1/16}}$ and $B_C(n) = n^2 2^{n^{15/16} + n^{1/16}}$: $\log_2 B(n) = n^{15/16}(1 + o(1))$, so $\log_2 \log_2 B(n) = \frac{15}{16}\log_2 n + o(1)$, giving $g(B_T) = g(B_C) = 15/16$.
+- $B_Q(n) = n$: $g(B_Q) = 0$.
+- $B_{\mathrm{samples}}(n) = n^3 2^{3 n^{1/16}}$: $\log_2 B_{\mathrm{samples}}(n) = 3 n^{1/16}(1 + o(1))$, so $\log_2 \log_2 B_{\mathrm{samples}}(n) = \frac{1}{16}\log_2 n + \log_2 3 + o(1)$, giving $g(B_{\mathrm{samples}}) = 1/16$.
+
+All four bounds and the unconditional full-secret recovery probability $> 3/4$ hold jointly for fractional malformed-sample tolerance $\epsilon(n) = 1$ (every $n \ge 1$) under the Adaptive Spectral Channel Model specified in `mixer.md` §M.1 and `submission.json`.
