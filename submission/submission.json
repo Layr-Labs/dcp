@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "DCP-Sieve: a subexponential-time dihedral coset algorithm with time growth index 1/2",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every integer N >= 2 and every s in Z/NZ, the single fully specified algorithm DCP-Sieve of proof.md recovers the entire secret s with unconditional probability >= 2/3 (the high-probability statement), while its worst-case total charged work in the rules.md cost model is bounded by a DETERMINISTIC cap attained on every execution branch INCLUDING FAIL branches (correctness is high-probability; the resource cap is deterministic), satisfying T(N) = O(2^{10 sqrt(n log2 n)}) with n = ceil(log2 N). DCP-Sieve: (1) Fourier-samples each copy to a known-label phase state |phi_y>, y uniform in Z/N (Lemma 1). (2) Writes N = 2^a*M (M odd) and recovers s mod M by Regev's MODULAR SUBSET-SUM SIEVE (arXiv:quant-ph/0406151) run OVER Z/N WITH QUOTIENT LABELS (leaves uniform on [0,N)). With l = ceil(sqrt(n log2 n)) and k' = floor(n/l)-1 STAGES, each combination tensors l+4 phase states, measures the subset sum <b,y> mod the next 2^l block, fixes the two LEXICOGRAPHICALLY smallest bucket indices (reading only low residues), and projects onto them (accept prob 2/m, CHARGED). Per-combination success is a constant p_C in [3/64,1/8] (Lemma 3, distribution-free second-moment + pairwise independence, 2/m cancelling the size-bias). Lemma 3 needs EXACTLY-uniform independent 2^l-blocks, which for leaves uniform on [0,N) hold only up to total variation; Lemma 3' DISCHARGES this by coupling to a power-of-2 IDEAL POOL (low k'l bits i.i.d. uniform on [0,2^{k'l}), where all blocks are exactly uniform at every stage -- the rigorous N=2^{k'l} case). The coupling transfers ONLY the CONSTANT-threshold quantity p_C (per combination, over l+4 leaves, |p_C^real - p_C^ideal| <= (l+4)2^{-l} = o(1), so p_C^real >= 3/64 - o(1) >= 3/128); it is NEVER compared to the tiny floor tau (reviewer objection 1: the additive TV F0*2^{-l}=E^{-0.2} far exceeds tau~E^{-2.9}, so tau is obtained DIRECTLY by Hoeffding on the REAL [0,N) calibration, and the per-prime bound Pr_real[p|c]<=1/3 is Lemma 4(C)'s EXACT uniform-interval statement about real leaves -- neither uses the coupling). The feed is F0 = ceil((2(l+4)/p_C)^{k'} * n) with the exponent c:=1 PINNED and p_C:=3/128, giving expected survivors >= 2^{k'}*n -> infinity (correcting the per-stage 1/p_C loss; no-survivor runs record a symbol _|_ with Pr<=e^{-n}). Running k'=floor(n/l)-1 stages zeros the low k'l bits (k'l in [n-2l, n-l]), leaving the ENTIRE TOP H_i = floor(y_i/2^{k'l}) (bits [k'l,n), nothing above it) unread; conditioned on the low bits, H_i is EXACTLY UNIFORM on an integer interval of length >= 2^{l-1} (fixing the residue of a uniform y in [0,N) leaves the quotient uniform) -- so there is no coupling to a biased block above it (the key fix). Since k'l >= n-2l >= a (regime log2 M >= 2l), every survivor has 2^a | k_fin and quotient label u = (k_fin/2^a) mod M. The high part c = k_fin/2^{k'l} = <eps,H> + q is an EXACT affine function of the free H's (no carries); conditioning on all but one H_{i*}, c = +-H_{i*} + const is uniform on an interval of length L >= 2^{l-1}, giving Pr[c=0] <= 2^{-l+1} and, for EVERY prime p|M, Pr[p|c] <= 1/p + 1/L <= 1/3+o(1) -- no divisor of M forced (Lemma 4). CALIBRATION of N_cal = ceil(8 tau^{-2} ln(8(2C+1)/delta0)) runs (tau = 1/(32C), C = N_leaf 2^{2l}; the correct Theta(tau^{-2}) additive-accuracy cost) keeps the c-values of empirical frequency >= (3/2)tau; these cover >= 13/16 of the mass (uncovered <= (2C+1)2tau <= 3/16) and each has true mass >= tau; a GCD-ONLY PRUNE (g=M; append t when gcd(g,t)<g, g<-gcd(g,t), until g=1; NO factoring, no prime-finding; explicit FAIL exit if g>1, folded into the <=delta0/8 calibration-failure term) yields T' of size <= floor(log2 M) <= n with gcd({t},M)=1 (chain-length bound, NOT omega(M) -- reviewer objection 2; a gcd chain 9->3->1 has 2 reductions but 1 distinct prime). For each t in T' the sieve prepares the fixed known (possibly non-unit) label w_t = 2^{k'l-a} t mod M; the automorphism gamma = 2^j mod M (2 a unit mod odd M) builds the chain |phi^M_{2^j w_t}>, and Kitaev (Lemmas 5-6) recovers sigma_t = w_t s_M mod M; the system {w_t s_M = sigma_t (mod M)}_{t in T'} is solved by extended-gcd (gcd({w_t},M)=1), giving s mod M uniquely. If log2 M < 2l (M < 2^{2l}), s mod M is instead recovered by GUESS-AND-VERIFY (no labels, no phase estimation): for each g in [0,M), CRT-lift w*_g (==0 mod 2^a, ==g mod M), controlled-subtract it from a fresh coset state, run the cited power-of-two subroutine on the 2-part to get s2(g), set s(g)=CRT(s2(g),g), and VERIFY with V=ceil(log2(4M/delta0)) fresh states (controlled-subtract s(g), X-measure the control, accept iff all V zeros); the exact verification identity gives true-g acceptance and wrong-g rejection with the stated error, cost M*(Q2+V)*poly(n) <= 2^{2l} E^{O(1)} -- this replaces the earlier single-state phase-estimation step and its equidistribution assumption (reviewer objection 2). (3) Using s mod M, controlled subtraction of the CRT lift w* DECOUPLES the odd part to yield genuine Z/2^a dihedral coset states; s mod 2^a is recovered by the RIGOROUS POWER-OF-TWO DCP ALGORITHM of KUPERBERG (2005) invoked as a CITED THEOREM with a SINGLE COHERENT BOUND -- time, queries AND quantum space all 2^{O(sqrt a)}, success >= 2/3, via the exact free-top-bit recursion D_{2^a}->D_{2^{a-1}} (we do NOT combine Kuperberg's 2^{O(sqrt a)} time with Regev's poly-space/2^{O(sqrt(a log a))}-time variant -- reviewer objection 3), verification-boosted to >= 1-delta0/8 so its error ADDS. The 'stop at depth j' chain is NOT used (it is wrong). (4) CRT combines s mod M and s mod 2^a. For odd N the 2-power step is empty; for N=2^a the odd step is empty. All parameters are fixed functions of n: l=max(2,ceil(sqrt(n log2 n))), k'=floor(n/l)-1, c=1, p_C=3/128, tau=1/(32C); and for n < n_1:=512 (a fixed constant chosen so the exhaustive cost 2^n fits the envelope and all sec-9 ratios hold for n>=512) the algorithm is EXHAUSTIVE VERIFY-SEARCH over the <2^{512}=O(1) candidates s' (controlled-subtract s', X-measure, accept iff all zeros), an O(1) fully specified fallback (reviewer objection 3). The envelope is B_T(n) = 2^{10 sqrt(n log2 n)}; Section 9 bounds every ingredient as an explicit power of E = 2^{sqrt(n log2 n)} (the corrected finite-n bounds valid for all n>=n_1, each ratio decreasing in n and maximal at n_1: F0 <= E^{3/2}, C <= E^3, A <= E^3, N_cal <= E^6, |T'| <= n, Q_2 <= E^1), giving Q <= E^7 and T <= E^9, both <= E^{10}, so the constant 10 is a proved slack bound and g(B_T) = 1/2. All hidden constants are absolute. Holds jointly with the classical-space, quantum-space, sample and error-tolerance claims for the same algorithm and parameters.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -21,67 +21,21 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
+              "coefficient": "10",
+              "nPower": "1/2",
+              "logPower": "1/2"
             }
           ],
-          "nPower": "4",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
+      "statement": "For the same algorithm DCP-Sieve and the same parameter choice of proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the worst-case peak allocated classical memory on every execution branch is S_C(N) = O(2^{10 sqrt(n log2 n)}) bits. The sieve tree is traversed depth-first (Regev), so only one root-to-leaf path of at most k = ceil(n/l) phase vectors is live; each stores at most 2^{l+4} subset sums of O(n) bits (l = ceil(sqrt(n log2 n))), i.e. 2^{O(sqrt(n log n))} bits, and reconstruction tables and the QFT_N description are poly(n). Retries and chain slots are sequential. The uniform bit-length envelope is B_{S_C}(n) = 2^{10 sqrt(n log2 n)}, of growth index g = 1/2; the constant 10 is a proved slack upper bound. The one-off calibration histogram holds at most |supp(c)| <= 2^{O(sqrt(n log n))} counters of O(n) bits (also 2^{O(sqrt(n log n))} bits), and the Bezout solve is poly(n); both are within the same envelope.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -96,25 +50,83 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
+              "coefficient": "10",
+              "nPower": "1/2",
+              "logPower": "1/2"
             }
           ],
-          "nPower": "1",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same algorithm DCP-Sieve and the same parameter choice of proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the worst-case peak allocated quantum memory on every execution branch is S_Q(N) = O(2^{10 sqrt(n log2 n)}) qubits. Two parts contribute. (a) OUR sieve is polynomial-space (Regev organization): a phase vector of length <= 2^{l+4} occupies only l+4 = O(sqrt(n log n)) qubits, the depth-first traversal keeps O(k) such registers plus O(n) work qubits for one QFT_N, all freed between sequential runs, so this part is poly(n). (b) The 2-part factor is the CITED KUPERBERG (2005) power-of-two DCP algorithm whose SPACE is 2^{O(sqrt a)} (we quote its single coherent 2^{O(sqrt a)} bound for time/queries/space, NOT Regev's poly-space/2^{O(sqrt(a log a))}-time variant). Taking the maximum, S_Q(N) = max{poly(n), 2^{O(sqrt a)}} <= E^{O(1)} <= E^{10} = O(2^{10 sqrt(n log2 n)}), E = 2^{sqrt(n log2 n)}. We therefore declare the common envelope B_{S_Q}(n) = 2^{10 sqrt(n log2 n)} (growth index g = 1/2) and no longer claim S_Q is polynomial (reviewer objection 3: the power-of-two subroutine's space is 2^{O(sqrt a)}, inside the declared envelope but not polynomial).",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "10",
+              "nPower": "1/2",
+              "logPower": "1/2"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm DCP-Sieve and the same parameter choice of proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the total number Q(N) of fresh DCP source copies acquired on every execution branch is at most the deterministic cap Q_max = N_cal*F0 + 2*(n+1)*|T'|*R*A*F0 + Q_2 = O(2^{10 sqrt(n log2 n)}), where: N_cal = ceil(8 tau^{-2} ln(8(2C+1)/delta0)) = 2^{O(sqrt(n log n))} is the one-off calibration count (the correct Theta(tau^{-2}) additive-accuracy cost); the factor 2 counts the two measurement bases; |T'| <= floor(log2 M) <= n is the PRUNED target count (gcd chain-length bound, not omega(M)) (odd-part slots <= (n+1)|T'| = poly(n)); R = O(log n) (Lemma 5, per basis); A = ceil(tau^{-1} ln(16 (n+1)^2 R/delta0)) = 2^{O(sqrt(n log n))} with per-target floor tau = 1/(32C), C = N_leaf 2^{2l} = 2^{O(sqrt(n log n))}; F0 = ceil((2(l+4)/p_C)^{k'} * n) (c=1 pinned, p_C=3/128) = 2^{O(sqrt(n log n))} (p_C=3/128, l = ceil(sqrt(n log2 n)), k' = floor(n/l)-1); and Q_2 = 2^{O(sqrt a)} is the copy cap of the cited rigorous power-of-two DCP subroutine for s mod 2^a. Section 9 bounds each factor as an explicit power of E = 2^{sqrt(n log2 n)}, uniformly for all n >= n_1 := 512 (each ratio log2(.)/log2 E decreasing in n, maximal at n_1; for n<n_1 the exhaustive fallback costs 2^n <= E^{10}): F0 <= E^{3/2}, A <= E^3, N_cal <= E^6, |T'| <= n, Q_2 <= E^1, giving Q_max <= E^7 <= E^{10} (peak ratio <6.81 at n_1). Every acquired copy is counted, including the l+4 per combination, every FAIL, every failed retry, all calibration runs, and the power-of-two subroutine. The envelope is B_Q(n) = 2^{10 sqrt(n log2 n)}, growth index g = 1/2; the constant 10 is a proved slack bound.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "10",
+              "nPower": "1/2",
+              "logPower": "1/2"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm DCP-Sieve and the same parameter choice of proof.md, the proved fractional error tolerance is epsilon(n) = 0: all Q acquired source copies are assumed to be independent ideal coset states. Under this promise, for every N >= 2 and every s in Z/NZ, full-secret recovery succeeds with probability > 2/3 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
       "evidence": [
         "proof.md"
       ],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
         "expression": "0",
-        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every copy to be an independent ideal coset state; no behavior is promised for malformed copies."
+        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every acquired copy to be an independent ideal coset state; no behavior is promised for malformed copies."
       }
     }
   ],
