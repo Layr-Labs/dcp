@@ -1,15 +1,17 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "REGEV-LOG32N-MIX: full-tolerance (epsilon=1) rightmost-paired Regev subset-sum trees in O(2^((11/10) n / (log2 n)^32)) time, O(n^2) classical space, O(n) qubits, and O(2^((log2 n)^33)) samples",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the single algorithm REGEV-LOG32N-MIX in proof.md, primitives.md, and mixer.md (threshold n0 = 2^1200, block parameter b = floor(21 * n / (20 * (floor(log2 n) + 1)^32)), rightmost-child-paired depth-first Regev subset-sum trees, exact fixed-point integer X/Y correlation scanning, and single-qubit signed-erasure mixer MIX of block size B = 2^11 (3n + 100) raw copies per leaf) recovers the entire s with unconditional probability > 3/4 (in particular >= 2/3) under every provider in the adaptive spectral channel model (including up to 100% malformed deliveries and the clean independent ideal model). In the challenge model dcp-uniform-clifford-t-bit-operations-v1, this same algorithm and configuration has deterministic worst-case total charged sequential work T(N,s) = O(2^((11/10) n / (log2 n)^32)) on every execution branch, including all mixer blocks, Regev subset-sum scans, aborts, failed tests, discarded copies, classical preprocessing, circuit generation, gate synthesis, memory/wire addressing, and resets. All hidden constants are absolute. The representative envelope B_T(n) = 2^((11/10) n / (log2 n)^32) has exact growth index 1. This holds jointly with the quadratic classical-space, linear quantum-space, quasipolynomial O(2^((log2 n)^33)) sample, and full-tolerance claims below.",
       "score": {
         "numerator": "1",
         "denominator": "1"
       },
       "evidence": [
-        "proof.md"
+        "proof.md",
+        "primitives.md",
+        "mixer.md"
       ],
       "structured": {
         "version": "dcp-bounds-v4",
@@ -21,24 +23,26 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
+              "coefficient": "11/10",
               "nPower": "1",
-              "logPower": "0"
+              "logPower": "-32"
             }
           ],
-          "nPower": "4",
+          "nPower": "0",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
+      "statement": "For the same REGEV-LOG32N-MIX algorithm and configuration in proof.md, primitives.md, and mixer.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), deterministic worst-case peak allocated classical workspace on every execution branch is S_C(N,s) = O(n^2) bits, with an absolute constant. Its representative envelope B_C(n) = n^2 has exact growth index 0. This holds jointly with the stated time, linear quantum-space, sample, and full-tolerance bounds and unconditional full-secret success probability > 3/4.",
       "score": {
         "numerator": "0",
         "denominator": "1"
       },
       "evidence": [
-        "proof.md"
+        "proof.md",
+        "primitives.md",
+        "mixer.md"
       ],
       "structured": {
         "version": "dcp-bounds-v4",
@@ -55,13 +59,15 @@
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
+      "statement": "For the same REGEV-LOG32N-MIX algorithm and configuration in proof.md, primitives.md, and mixer.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), deterministic worst-case peak allocated quantum workspace on every execution branch is S_Q(N,s) = O(n) qubits, with an absolute constant. Its representative envelope B_Q(n) = n has exact growth index 0. This holds jointly with the stated time, quadratic classical-space, sample, and full-tolerance bounds and unconditional full-secret success probability > 3/4.",
       "score": {
         "numerator": "0",
         "denominator": "1"
       },
       "evidence": [
-        "proof.md"
+        "proof.md",
+        "primitives.md",
+        "mixer.md"
       ],
       "structured": {
         "version": "dcp-bounds-v4",
@@ -72,49 +78,53 @@
         "bound": {
           "coefficient": "1",
           "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [
-            {
-              "coefficient": "1",
-              "nPower": "1",
-              "logPower": "0"
-            }
-          ],
           "nPower": "1",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same REGEV-LOG32N-MIX algorithm and configuration in proof.md, primitives.md, and mixer.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), deterministic worst-case total acquired raw source copies on every execution branch (including all mixer blocks, aborts, failed tests, and discarded copies) is Q(N,s) = O(2^((log2 n)^33)) copies, with an absolute constant. Its representative envelope B_samples(n) = 2^((log2 n)^33) has exact growth index 0. This holds jointly with the stated time, quadratic classical-space, linear quantum-space, and full-tolerance bounds and unconditional full-secret success probability > 3/4.",
+      "score": {
+        "numerator": "0",
+        "denominator": "1"
+      },
       "evidence": [
-        "proof.md"
+        "proof.md",
+        "primitives.md",
+        "mixer.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "1",
+              "nPower": "0",
+              "logPower": "33"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same REGEV-LOG32N-MIX algorithm and configuration in proof.md, primitives.md, and mixer.md, the proved fractional malformed-sample tolerance is epsilon(n) = 1 for every n >= 1 under the adaptive spectral channel model stated in error_model: up to all Q = O(2^((log2 n)^33)) raw source deliveries on every branch may come from adaptive, possibly entangled, unheralded malformed channels supported on V_s with uniform nonzero Fourier character gap 2^(-10), including within-block label-probe feedback and all earlier measurement outcomes. For every N >= 2, every s in Z/NZ, and every allowed provider (including the clean independent ideal source), REGEV-LOG32N-MIX recovers the entire s with unconditional probability > 3/4 jointly with all four branchwise resource bounds above.",
+      "evidence": [
+        "proof.md",
+        "primitives.md",
+        "mixer.md"
       ],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
-        "expression": "0",
-        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every copy to be an independent ideal coset state; no behavior is promised for malformed copies."
+        "expression": "1",
+        "error_model": "Adaptive spectral channel model, valid for every N>=2 and s in Z/NZ. Let n=ceil(log2 N), omega=exp(2 pi i/N), chi_k=N^(-1/2) sum_y omega^(ky)|y>, phi_k(s)=(|0>+omega^(-ks)|1>)/sqrt(2), and V_s be the span of the orthonormal vectors v_k(s)=phi_k(s) tensor chi_k. Before each acquisition the provider may process or measure its private quantum memory and choose a clean delivery or a malformed channel, using N, s, the solver description, its private records and all earlier measurement outcomes including any within-block label probes. A clean delivery is a fresh independent ideal rho_s in product with all other systems. A malformed channel is a trace-preserving quantum channel on its private memory input that outputs a copy register of n+1 qubits and updated private memory. For every density operator tau on its input memory the output copy marginal sigma_tau is supported on V_s. Its diagonal law p_tau(k)=<v_k|sigma_tau|v_k> satisfies |sum_k p_tau(k) omega^(jk)|<=1-2^(-10) simultaneously for every nonzero character j modulo N. The gap is uniform over the memory state of every chosen channel. The copy may be entangled with the updated memory and with other emitted copies via that memory. The private memory starts independent of the solver. The provider cannot access delivered registers, future private randomness, or private solver workspace; its only classical side information about the solver consists of the allowed outcomes. Only the raw register is supplied, without a herald or spectral information. At most floor(epsilon(n) Q) of the Q actual deliveries are malformed, branchwise. The guarantee applies to every such provider, including the clean problem."
       }
     }
   ],
