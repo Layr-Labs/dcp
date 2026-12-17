@@ -1,104 +1,72 @@
-# Exhaustive shift testing
+# Regev-D2-CleanEps-ExactNTT: Depth-2 Streaming Bucket-Collision Tree with O(n^2) Classical Space, O(n) Quantum Space, O(n^2) Copies, O(2^(1/4 n) n^(11/4) (log2 n)^(31/10)) Work, and eps = 1/(100000 n)
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Adaptive Spectral Channel Model & Direct Malformed-Copy Budget
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Let $N \ge 2$, $n = \lceil \log_2 N \rceil$, and $\omega = e^{2\pi i / N}$. Each delivered raw copy $(P, R)$ is an $(n+1)$-qubit register in $V_s = \operatorname{span}\{v_k(s) = \phi_k(s) \otimes \chi_k\}$ where $\phi_k(s) = \frac{1}{\sqrt{2}}(|0\rangle + \omega^{-ks}|1\rangle)$ and $\chi_k = N^{-1/2}\sum_{y=0}^{N-1} \omega^{ky}|y\rangle$. Under the adaptive spectral channel model with tolerance $\epsilon(n) = \frac{1}{100000 n}$ and total sample budget $Q(N, s) \le 26000 n^2$ (for $n > 2^{16}$), at most
+$$M_{\text{mal}} = \lfloor \epsilon(n) Q(N, s) \rfloor \le \lfloor 0.26 n \rfloor \le \frac{n}{3}$$
+of the $Q(N, s)$ delivered raw copies are malformed on EVERY execution branch; all remaining $Q(N, s) - M_{\text{mal}}$ deliveries are fresh independent ideal copies $\rho_s = \frac{1}{N}\sum_{k=0}^{N-1} |\phi_k(s)\rangle\langle\phi_k(s)| \otimes |\chi_k\rangle\langle\chi_k|$.
 
-## Correctness
+## 2. Finite-Branch Cutoff ($n \le 2^{16}$)
 
-On a component with offset x, controlled subtraction produces
+For $2 \le N \le 2^{2^{16}}$ ($n \le 2^{16}$), acquire $Q_{\text{fin}} = 2000 n$ raw copies sequentially. Because $\epsilon(n) = \frac{1}{100000 n}$, the malformed budget satisfies $\lfloor \epsilon(n) Q_{\text{fin}} \rfloor = \lfloor \frac{2000 n}{100000 n} \rfloor = 0$, so ALL $2000 n$ deliveries are clean independent ideal copies $\rho_s$ on EVERY branch. Process each copy via Section 3's elementary QPE-based $\operatorname{QFT}_N^\dagger$ with $b_{\text{pe},0} = 2n + 30$ phase qubits and constructive geometric Solovay-Kitaev precision $2^{-(2n+30)}$ (trace-distance error $\le 2^{-(n+20)}$) to obtain $(k_i, P_i)$, measure $P_i$ with independent $\beta_i \in \{0,1\}$ ($H$ for $\beta_i = 0$, $H S^\dagger$ for $\beta_i = 1$) to get $b_i \in \{0,1\}$, and compute the empirical fixed-point trigonometric score $\bar{S}(x) = \frac{1}{2000 n}\sum_{i=1}^{2000 n} S_i(x)$ over all $x \in \mathbb{Z}/N\mathbb{Z}$ classically, where $S_i(x) = (-1)^{b_i} \widehat{\cos}(2\pi k_i x / N)$ if $\beta_i = 0$ and $-(-1)^{b_i} \widehat{\sin}(2\pi k_i x / N)$ if $\beta_i = 1$ (computed to $30$-bit fixed-point precision via range reduction and degree-9 Taylor polynomials, rounding error $< 2^{-25}$), returning $\arg\max_x \bar{S}(x)$. Since $\phi_{k_i}(s) = \frac{1}{\sqrt{2}}(|0\rangle + \omega^{-k_i s}|1\rangle)$, averaging over $\beta_i \in \{0, 1\}$ gives $\mathbb{E}[S_i(s) \mid k_i] = \frac{1}{2}(\cos^2(2\pi k_i s / N) + \sin^2(2\pi k_i s / N)) \pm 2^{-24} = \frac{1}{2} \pm 2^{-24} > 0.499$ pointwise for every $N \ge 2$ (including $N = 3$) and $s \in \mathbb{Z}/N\mathbb{Z}$, while every $x \ne s$ satisfies $\mathbb{E}[S_i(x)] = \frac{1}{2}\mathbb{E}[\cos(2\pi k_i(x-s)/N)] \pm 2^{-24} \le 2^{-23}$. By Hoeffding's inequality and a union bound over all $N \le 2^n \le 2^{2^{16}}$ candidates, failure probability is $\le 2^n \exp(-2 \cdot 2000 n \cdot (0.24)^2 / 4) < 2^{-15}$ using $O(1)$ resources.
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+## 3. Single-Copy Leaf Acquisition ($w = 1$) & Elementary QPE-Based $\operatorname{QFT}_N^\dagger$
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+Each leaf acquires $w = 1$ raw copy $(P, R)$ with $R \in \operatorname{span}\{\chi_k\}$. To extract the Fourier label $k \in \mathbb{Z}/N\mathbb{Z}$ from $\chi_k = N^{-1/2}\sum_{y=0}^{N-1}\omega^{ky}|y\rangle$ without collapsing $P$:
+- Apply $p_{\text{qpe}} = 2n + 30$ qubits of elementary Quantum Phase Estimation (QPE) to $R$ using the modular shift unitary $U_{-a}: |y\rangle \mapsto |(y - a) \bmod N\rangle$ ($U_{-a}|\chi_k\rangle = \omega^{ka}|\chi_k\rangle$, controlled-$U_{-2^j}$ in $O(n)$ gates per bit $j$) and an inverse QFT on $p_{\text{qpe}}$ qubits whose controlled-$R_m$ rotations ($m \le p_{\text{qpe}}$) are synthesized to precision $2^{-(2n+30)}$ via constructive geometric Solovay-Kitaev ($O(n^4)$ Clifford+T gates each, $O(n)$ classical compiler space).
+- Measure the QPE phase register to obtain $\hat{k} = \lfloor N \hat{\phi} + 1/2 \rfloor \bmod N$ classically, and discard/uncompute $R$ and the QPE register ($O(n^5)$ gates per copy, trace-distance error $\le 2^{-(n+20)}$ per copy; across all $Q = O(n^2)$ copies, total QPE-extraction trace-distance error is $\le Q \cdot 2^{-(n+20)} < 2^{-20}$ by subadditivity of trace distance).
+On every clean delivery, $\hat{k} \sim U(\mathbb{Z}/N\mathbb{Z})$ and $P = |\phi_{\hat{k}}(s)\rangle\langle\phi_{\hat{k}}(s)|$ (up to trace distance $2^{-(n+20)}$). Across the entire algorithm, at most $M_{\text{mal}} \le n/3$ deliveries are malformed on EVERY branch.
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+## 4. Depth-1 Bucket-Collision Node, Bounded BBHT & Stage-1 Anti-Concentration
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+Let $b = \lfloor n/2 \rfloor - \lfloor \frac{1}{2}\log_2 n \rfloor$, $m = b + 2$, and $M_1 = \lceil N / 2^b \rceil = O(\sqrt{n} \cdot 2^{n/2})$. Each level-1 node makes a **single** attempt (no per-node retries) to produce one label-qubit pair $(k_{\text{out}}, P_{\text{out}})$ with $|k_{\text{out}}| \le M_1$:
+1. Collect $m$ leaves $(k_1, P_1), \dots, (k_m, P_m)$ sequentially into an $O(n^2)$-bit classical label table (while $P_1, \dots, P_m$ occupy $m = O(n)$ qubits).
+2. **Bucket Measurement:** Compute $S(x) = (\sum_{t=1}^m x_t k_t) \bmod N \in \{0, \dots, N-1\}$ coherently on $\bigotimes_{t=1}^m P_t$, record the bucket index $y = \lfloor S(x) / M_1 \rfloor \in \{0, \dots, 2^b - 1\}$ in an ancilla ($O(n)$ qubits), uncompute $S(x)$, and measure $Y = y$. Let $S_y(k) = \{x \in \{0,1\}^m : \lfloor S_k(x)/M_1 \rfloor = y\}$.
+3. **Node Success Probability (Size-Biased Expectation) $p_{\text{succ}} \ge p_0 = 1/21$:** Under $U(\mathbb{Z}/N\mathbb{Z})^m$:
+   - $\Pr[|S_Y| = 1] \le \frac{2^b}{2^m} = \frac{1}{4}$.
+   - For any $x \ne x'$, $S(x') - S(x)$ is uniform on $\mathbb{Z}/N\mathbb{Z}$, so $\Pr[\text{bucket}(S(x)) = \text{bucket}(S(x'))] = \sum_y (|B_y|/N)^2 \le \frac{M_1}{N} \le \frac{1}{2^b} + \frac{1}{N}$. Thus $\mathbb{E}[|S_Y|] = 1 + \frac{1}{2^m}\sum_{x \ne x'} \Pr[\text{bucket}(S(x)) = \text{bucket}(S(x'))] \le 1 + 4 + \frac{4 \cdot 2^b}{N} \le 5.1$ (for $n > 2^{16}$).
+   - By Markov's inequality, $\Pr[|S_Y| \ge 11] \le \frac{5.1}{11} < 0.464$, so $\Pr[2 \le |S_Y| \le 10] \ge 1 - 0.25 - 0.464 = 0.286$.
+   - **Explicit Level-1 Cardinality Test ($O(n)$ qubits):** Before running BBHT, run $M_{\text{rep}} = 99 \lceil \log_2 n \rceil$ **sequential** QPE Quantum-Counting trials (reusing the same $O(n)$ qubits, each with $p_{\text{count},1} = \lceil \frac{1}{2}(m + \log_2 10) \rceil + 8 = O(n)$ phase qubits so $2^{-p_{\text{count},1}} \le \frac{1}{256\sqrt{10\cdot 2^m}}$, and $O(n^2 \log_2 n)$ charged arithmetic gates per Grover step). Fold each outcome via $\tilde{\phi}_a = \min(\hat{\phi}_a, 1 - \hat{\phi}_a) \in [0, 1/2]$ (resetting the $O(n)$-qubit register between sequential trials), take the classical median $\hat{\phi}_{\text{med}}$, and output the **explicitly rounded integer cardinality** $\widehat{|S_Y|} = \lfloor 2^m \sin^2(\pi \hat{\phi}_{\text{med}}) + 1/2 \rfloor$ (evaluated via explicit fixed-point Horner--Taylor arithmetic with $p = m + 30$ and $q = p + \lceil \log_2 p \rceil + 16 = O(n)$: apply explicit range reduction of $\hat{\phi}_{\text{med}}$ to $u' \in [0,1/4]$ and $s_{\text{quad}} \in \{0,1\}$, set $z = \operatorname{trunc}_q((2\pi u')^2)$, and run $K = \lceil p/2 \rceil + 8$ Horner steps $a_{k-1} = \operatorname{trunc}_q(1 - \operatorname{trunc}_q(z \cdot c_k \cdot a_k))$ in data-independent $O(K q^2) = O(n^3)$ bit operations and $O(q) = O(n)$ classical workspace on EVERY branch, uniform error $\le 2^{-(p+4)}$, so the fixed-point truncation error in $2^m \sin^2(\pi \hat{\phi}_{\text{med}})$ is at most $2^m \cdot 2^{-(m+28)} = 2^{-28} < 10^{-8}$). With $\sin^2\theta = |S_Y|/2^m$, each trial satisfies $|\tilde{\phi}_a - \theta/\pi| \le 4\cdot 2^{-p_{\text{count},1}}$ with probability $\ge 5/6$, so $|\pi\hat{\phi}_{\text{med}} - \theta| \le \frac{\pi}{64\sqrt{10\cdot 2^m}}$ with trace-distance & data-processing inequality propagation giving failure $\le \exp(-2M_{\text{rep}}/9) \le n^{-30}$. For every $|S_Y| \le 10$ (including endpoints $2$ and $10$), $|2^m\sin^2(\pi\hat{\phi}_{\text{med}}) - |S_Y|| \le 2^m \frac{\pi}{64\sqrt{10\cdot 2^m}}(2\sqrt{10/2^m} + \frac{\pi}{64\sqrt{10\cdot 2^m}}) + 2^{-28} < 0.10 < 1/2$, so $\widehat{|S_Y|} = |S_Y|$ **exactly**; and for $|S_Y| \ge 11$, $2^m\sin^2(\pi\hat{\phi}_{\text{med}}) > 10.5$, giving $\widehat{|S_Y|} \ge 11 > 10$. **Explicit rejection rule:** if $\widehat{|S_Y|} < 2$ or $\widehat{|S_Y|} > 10$, abort the node and output failure.
+   - Whenever $2 \le \widehat{|S_Y|} \le 10$ (so $2 \le |S_Y| \le 10$ outside probability $\le n^{-30}$), we use **explicit dyadic truncated BBHT search** over any power-of-2 domain $\{0,1\}^d$ (domain size $D = 2^d$, exact uniform preparation $H^{\otimes d}$, marked set size $1 \le t \le D$): each trial first draws $4$ uniform random samples ($r = 0$ Grover steps, catching $t > D/4$ with probability $\ge 1 - (3/4)^4 > 0.68$), then sets $M_{\text{cap}} = 36 \lceil 2^{d/2} \rceil$ and $C_{\text{cum}} = 0$, and for stages $j = 1, 2, \dots$ sets $B_{\text{rem}} = M_{\text{cap}} - C_{\text{cum}} - 1$ (aborting if $B_{\text{rem}} < 1$), sets $M_j = \min(\lfloor (6/5)^j \rfloor, B_{\text{rem}})$, chooses the **exact largest integer** $p_j = \lfloor \log_2 M_j \rfloor$ (so $2^{p_j} > M_j/2$), draws $r_j \in \{0, \dots, 2^{p_j}-1\}$ uniformly via $p_j$ Hadamards, runs $r_j$ Grover iterations, measures $x$, updates $C_{\text{cum}} \leftarrow C_{\text{cum}} + r_j + 1 \le M_{\text{cap}}$, and halts if $x$ is marked. **Exact Success Proof:** For $1 \le t \le D/4$ ($\sin^2\theta = t/D$, $\cos\theta \ge \sqrt{3}/2 > 0.86$), let $m_0 = \lceil 1/(2\sin\theta) \rceil \le \lceil 2^{d/2} \rceil$. At the first stage $j_0$ with $\lfloor (6/5)^{j_0} \rfloor \ge 4 m_0$ and at $j_0 + 1$, cumulative iterations satisfy $\sum_{j=1}^{j_0+1} 2^{p_j} < 6 (6/5)^2 \cdot 4 m_0 < 35 m_0 \le 35 \lceil 2^{d/2} \rceil < M_{\text{cap}}$, so both stages run untruncated with $M = 2^{p_j} \ge 2 m_0 \ge 1/\sin\theta$; exact averaging gives $P_{\text{avg}}(M) = \frac{1}{M}\sum_{r=0}^{M-1}\sin^2((2r+1)\theta) = \frac{1}{2} - \frac{\sin(4M\theta)}{4M\sin(2\theta)} \ge \frac{1}{2} - \frac{1}{8\cos\theta} > 0.35$, so two consecutive stages succeed with probability $\ge 1 - (0.65)^2 > 0.57 > 1/2$ (and each Grover measurement is uniform over the marked set). Applying **4 independent trials** on $D = 2^m$ ($M_{\text{cap}} = 36 \lceil 2^{m/2} \rceil = O(n^{-1/4} 2^{n/4})$) to find $x^{(0)} \in S_Y$ and **4 independent trials** marking $S_Y \setminus \{x^{(0)}\}$ to find $x^{(1)} \in S_Y \setminus \{x^{(0)}\}$ (each iteration computing $S(x)$ via $m = O(n)$ elementary ripple-carry additions with $\lceil \log_2(m+2) \rceil = \Theta(\log_2 n)$ addressing charge, $O(n^2 \log_2 n)$ charged work per step) ($8$ trials total) succeeds with probability $\ge (1 - 2^{-4})^2 > 0.878$.
+   - Applying the 2-outcome projective measurement $\{\Pi_{01}, I - \Pi_{01}\}$ where $\Pi_{01} = |x^{(0)}\rangle\langle x^{(0)}| + |x^{(1)}\rangle\langle x^{(1)}|$ ($O(n)$ gates) succeeds with conditional probability $2/|S_Y| \ge 2/10 = 1/5$; uncomputing $|x^{(0)}\rangle \mapsto |0\rangle$ and $|x^{(1)}\rangle \mapsto |1\rangle$ into $P_{\text{out}}$ outputs $k_{\text{out}} = (S(x^{(1)}) - S(x^{(0)})) \bmod N \in [-M_1, M_1]$.
+   - Every clean level-1 node succeeds with conditional probability $p_{\text{succ}} \ge 0.286 \cdot 0.878 \cdot 0.20  > \frac{1}{21} =: p_0$ given any prior history.
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+4. **Stage-1 Anti-Concentration Lemma (Shift-by-$z$ Decoupling):** For any fixed $k \in (\mathbb{Z}/N\mathbb{Z})^m$ and ordered pair $x^{(0)} \ne x^{(1)} \in \{0,1\}^m$, let $f_{x^{(0)}, x^{(1)}}(k) \in [0, 1]$ be the probability that the node succeeds and outputs $(x^{(0)}, x^{(1)})$ given $k$, so $\sum_{x^{(0)} \ne x^{(1)}} f_{x^{(0)}, x^{(1)}}(k) = \Pr[\text{succ} \mid k] \le 1$. Fix any nonzero character $j \in \mathbb{Z}/N\mathbb{Z}$ with $|j|_{\mathbb{Z}/N\mathbb{Z}} > C M_1$, where $C = 2^{23} m = O(n)$. Partition all pairs $x^{(0)} \ne x^{(1)}$ into $m$ groups by the smallest index $t^* \in \{1, \dots, m\}$ where $x^{(0)}_{t^*} \ne x^{(1)}_{t^*}$. Let $L = \lfloor \frac{N}{10000 m 2^b} \rfloor$. For group $t^*$, drawing $k \sim U(\mathbb{Z}/N\mathbb{Z})^m$ and independently $z \sim U(\{0, \dots, L-1\})$, the shifted vector $k' = k + z e_{t^*} \bmod N$ has the exact same law $U(\mathbb{Z}/N\mathbb{Z})^m$. By the triangle inequality:
+   - The phase average over $z$ satisfies $\left|\mathbb{E}_z[\omega^{j(S_{k'}(x^{(1)}) - S_{k'}(x^{(0)}))}]\right| = \left|\frac{1}{L}\sum_{z=0}^{L-1} \omega^{\pm j z}\right| \le \frac{N}{2|j|L}$. Summing over all $t^*$ and pairs gives at most $p_{\text{succ}} \cdot \frac{N}{2|j|L} \le \frac{10001 m \cdot 2^{2b}}{2 C N} \le \frac{10001 m}{C} = \frac{10001}{2^{23}} < 0.0012 < 0.002$ (using $L \ge \frac{N}{10001 m 2^b}$ for $n > 2^{16}$ and $2^{2b} \le 2^n < 2N$) (using $2^{2b} \le 2^n < 2N$).
+   - For the boundary-crossing difference $|f_{x^{(0)}, x^{(1)}}(k') - f_{x^{(0)}, x^{(1)}}(k)|$ in group $t^*$: $f_{x^{(0)}, x^{(1)}}(k)$ and $f_{x^{(0)}, x^{(1)}}(k')$ are identical on every bucket $y$ with $S_y(k) = S_y(k')$. Letting $\mathcal{B}(k, z)$ be the set of buckets where $S_y(k) \ne S_y(k')$, each $x$ with $\text{bucket}_k(x) \ne \text{bucket}_{k'}(x)$ affects at most $2$ buckets, and since $x$ with $x_{t^*} = 0$ never crosses and $x$ with $x_{t^*} = 1$ has $S_k(x) \sim U(\mathbb{Z}/N\mathbb{Z})$, $\Pr_k[\text{bucket}_k(x) \ne \text{bucket}_{k'}(x)] \le \frac{2^b L}{N}$. Thus $\mathbb{E}_k[|\mathcal{B}(k,z)|] \le 2 \cdot 2^{m-1} \cdot \frac{2^b L}{N} = 2^m \frac{2^b L}{N}$. Since each accepted bucket has $|S_y| \le 10$ (outside QPE failure $\le n^{-30}$) and thus carries total $f$-mass at most $\frac{10}{2^m}$, summing over all pairs in group $t^*$ gives $\mathbb{E}_{k,z}[\sum |f(k') - f(k)|] \le \frac{20}{2^m} \mathbb{E}[|\mathcal{B}(k,z)|] \le \frac{20 \cdot 2^b L}{N} + 2 n^{-30}$. Summing over $t^* = 1, \dots, m$ contributes at most $\frac{20 m 2^b L}{N} + 2 m n^{-30} \le 0.0021$.
 
-## Implementing the controlled subtraction
+   Combining both terms with $\Delta_{\text{TV}} \le 2^{-(n/2+20)}$ and dividing by $p_{\text{succ}} \ge 1/21$:
+   $$\left| \mathbb{E}\left[ \omega^{j k_{\text{out}}} \,\middle|\, \text{succ}, \text{history} \right] \right| \le 21 \cdot \left(0.002 + 0.0021 + 2^{-(n/2+20)}\right) < 0.09 \quad \text{for all } |j|_{\mathbb{Z}/N\mathbb{Z}} > C M_1.$$
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+## 4b. Elementary Reversible Schönhage--Strassen Modular Multiplication & Addressing Charge
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+To evaluate $W_i(x)$ reversibly on $O(n)$ ancilla qubits and $O(n)$ classical control bits, we compute $r_i(x) = (x K_i \bmod N)$ using **elementary reversible Schönhage--Strassen multiplication (`CleanSSMulExact`) and Barrett modular reduction**:
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+1. **Classical precomputation:** Before Grover begins, precompute $\mu = \lfloor 2^{2n} / N \rfloor$ classically once in $O(n^2)$ time ($O(n)$ classical bits).
+2. **Reversible Exact-Width Schönhage--Strassen multiplication (`CleanSSMulExact(X, Y, Out, L)`):** For any integer $L \ge 1$, `CleanSSMulExact` computes $\text{Out} \leftarrow \text{Out} \oplus ((X \cdot Y) \bmod (2^L + 1))$ for $X, Y \in \{0, \dots, 2^L\}$ and uncomputes all internal ancillas:
+   - **Base case ($L \le 2^{30}$):** Compute $(X \cdot Y) \bmod (2^L + 1)$ via schoolbook Boolean multiplication and modular reduction in $O(1)$ Clifford+T gates and $O(1)$ ancilla qubits.
+   - **Recursive step ($L > 2^{30}$):** Handle $X = 2^L$ or $Y = 2^L$ in $O(L)$ gates via controlled negation modulo $2^L + 1$ ($2^L \equiv -1 \pmod{2^L+1}$), leaving $X, Y \in [0, 2^L - 1]$. Set $k = \lfloor \frac{1}{2}\log_2 L \rfloor - 12$, $K = 2^k$, $w = \lceil L / K \rceil$, $s = \lceil (2w + k + 2) / K \rceil$, and $L' = s \cdot K$ ($L'$ need not be a power of two; since $K \mid L'$, $\omega = 2^{2s} \bmod (2^{L'}+1)$ has exact order $K$ and $2^s$ is a $2K$-th root of unity with $(2^s)^K = 2^{L'} \equiv -1 \pmod{2^{L'}+1}$, while $2^{L'}+1 > 2^{2w+k+2} = 4 K \cdot 2^{2w} > 2 K \cdot 2^{2w}$). Split $X, Y$ into $K$ digits $x_j, y_j \in [0, 2^w - 1]$ in $O(L)$ gates. Allocate $3K$ registers of $L'+1$ qubits ($3 K (L'+1) \le 7 L$ qubits) for $\hat{A}, \hat{B}, \hat{C}$, plus $O(L)$ temporary qubits.
+   - **Negacyclic NTT & Pointwise Multiplication:** Twist $x_j \leftarrow x_j \cdot 2^{j s} \bmod (2^{L'}+1)$ and $y_j \leftarrow y_j \cdot 2^{j s} \bmod (2^{L'}+1)$ via reversible cyclic bit-shifts with sign-inversion ($O(L')$ gates each, $O(L)$ total). Run the in-place length-$K$ radix-2 Cooley--Tukey NTT on $\hat{A}$ and $\hat{B}$ with twiddle $\omega = 2^{2s} \bmod (2^{L'}+1)$ ($O(L \log_2 L)$ gates). Next, for $j = 0, \dots, K-1$ **sequentially** (reusing the same $S(L')$ recursive workspace), call `CleanSSMulExact`$(\hat{A}_j, \hat{B}_j, \hat{C}_j, L')$. Run the in-place inverse NTT on $\hat{C}$ (dividing by $K = 2^k$ and untwisting by $2^{-ts} \bmod (2^{L'}+1)$ via cyclic shifts in $O(L \log_2 L)$ gates).
+   - **Recombination & Uncomputation:** Since $|C_t| < K 2^{2w} < 2^{L'-1}$, each signed negacyclic convolution coefficient $C_t \in (-K 2^{2w}, K 2^{2w})$ is uniquely recovered from $\hat{C}_t \bmod (2^{L'}+1)$. Accumulate $\sum_{t=0}^{K-1} C_t 2^{tw} \bmod (2^L+1)$ into $\text{Out}$ in a single linear overlapping pass maintaining a signed $(\lceil \log_2 K \rceil + 4)$-bit carry register across $t = 0, \dots, K-1$ and wrapping the final carry modulo $2^L+1$ ($O(L)$ gates), then reverse the inverse NTT, the $K$ sequential `CleanSSMulExact` calls, the forward NTT, and the twists to return all $O(L)$ ancilla qubits to $|0\rangle$.
+   - **Exact Gate, Qubit & Uniform Generation Bounds:** Because $K^2 \le 2^{-24} L$, we have $K L' < 2 K w + K(k + 2 + K) \le 2L + 2^{-21} L$, so $2 K L' \le (4 + 2^{-20}) L$ and $L' \le 2^{15} \sqrt{L}$. The gate count satisfies $G(L) \le 2 K G(L') + C_1 L \log_2 L$, giving $G(L)/L \le (4 + 2^{-20}) G(L')/L' + C_1 \log_2 L$ across $\log_2 \log_2 L + O(1)$ levels, hence $G(L) = O(L (\log_2 L)^{\log_2(4 + 2^{-20})}) \le O(L (\log_2 L)^{21/10})$ elementary gates and $S(L) \le 8 L + S(2^{15}\sqrt{L}) = O(L)$ qubits. Calling `CleanSSMulExact` at top-level $L_0 = 2n + 4$ computes the exact $(2n+2)$-bit-safe product $A \cdot B$ (since $2^{L_0}+1 > 2^{2n+4} > (2^{n+1})^2$) in $O(n (\log_2 n)^{21/10})$ elementary gates, $O(n)$ qubits, and an $O(\log_2 n \log_2 \log_2 n)$-bit uniform controller stack.
+3. **Reversible Barrett modular reduction:** Given $Z = x K_i < 2^{2n}$, compute $q = \lfloor \lfloor Z / 2^{n-1} \rfloor \cdot \mu / 2^{n+1} \rfloor$ and $r = Z - qN$ via two $L_0$-bit `CleanSSMulExact` calls (where $\lfloor Z/2^{n-1}\rfloor, \mu, q < 2^{n+1}$ and $N < 2^n$, so every product is $< 2^{2n+2} < 2^{L_0}+1$ with zero wraparound) and $O(n)$ ripple-carry subtraction, followed by at most two conditional subtractions of $N$ ($O(n)$ gates) to obtain $(Z \bmod N) \in \{0, \dots, N-1\}$, and uncompute intermediates in $O(n (\log_2 n)^{21/10})$ elementary gates and $O(n)$ qubits.
 
-## Joint costs and indices
+## 5. Stage-2 Exact Secret Recovery & Adaptive Malformed-Copy Robustness
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
+For any sample $(k_i, P_i)$ and independent uniform coin $\beta_i \in \{0, 1\}$, measure $P_i$ in the $X$-basis ($H$ if $\beta_i = 0$) or $Y$-basis ($H S^\dagger$ if $\beta_i = 1$, expectation $-\sin(2\pi k_i s_{\text{rem}} / N)$) to obtain $b_i \in \{0, 1\}$. For any candidate offset $x$ and $r_i(x) = (x k_i \bmod N)$, define $T_0(u) = N - 4\min(u, N-u) \in [-N, N]$ and the explicit triangle-wave score:
+$$W_i(x) = \begin{cases} (-1)^{b_i} T_0(r_i(x)) & \text{if } \beta_i = 0, \\ -(-1)^{b_i} T_0((r_i(x) - \lfloor N/4 \rfloor) \bmod N) & \text{if } \beta_i = 1. \end{cases}$$
 
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
+1. **Stage 1 (Reducing Radius to $R_1 = \lceil 2 C M_1 \rceil = O(n^{3/2} \cdot 2^{n/2})$):** Run $50000 n$ sequential level-1 nodes. **All-Clean Coupling (Removing Adaptive Selection Bias):** Couple the actual adaptive execution to an **unconditional all-clean execution** on $50000 n$ i.i.d. clean nodes by pre-sampling independent ideal $\rho_s$ for every slot $(i, t)$ and using the exact same clean sample and internal node randomness whenever the provider delivers a clean copy (and using the provider's output whenever the provider chooses a malformed channel). Because clean deliveries are fresh independent ideal $\rho_s$ regardless of prior outcomes, in the **unconditional all-clean execution** (with zero conditioning on which nodes are clean) all $50000 n$ nodes are i.i.d. clean with $p_{\text{succ}} \ge 1/21$; hence by Chernoff/Hoeffding the all-clean execution produces at least $2000 n + n$ valid pairs with failure $\le 2^{-(n+10)}$, and its empirical average over the first $2000n$ valid pairs satisfies $\mathbb{E}[W_i(s)/N] > 0.353$ ($\ge 0.228$ within $\frac{N}{32 M_1}$ of $s$) vs $|\mathbb{E}[W_i(x)/N]| < 0.132$ for $|x - s|_{\mathbb{Z}/N\mathbb{Z}} > C M_1$. Now compare the actual execution to this coupled all-clean execution **pathwise on every branch**: since at most $M_{\text{mal}} \le n/3$ raw deliveries are malformed in total across the entire run, at most $M_{\text{mal}} \le n/3$ level-1 nodes differ between the actual and all-clean executions. Thus the actual execution produces at least $2000 n$ valid pairs, and the symmetric difference between the multiset of the first $2000n$ valid pairs in the actual execution and in the all-clean execution is at most $2 M_{\text{mal}} \le 2n/3$ pairs (at most $M_{\text{mal}}$ corrupted outputs plus at most $M_{\text{mal}}$ index shifts). Consequently, on **every** branch, the actual empirical average $\frac{1}{2000n}\sum_{i=1}^{2000n} W_i(x)/N$ differs from the unconditional all-clean empirical average by at most $\frac{2(2n/3)}{2000n} < 0.0007$. Setting grid step $\Delta_1 = \max(1, \lfloor \frac{N}{16 M_1} \rfloor)$ over $\mathbb{Z}/N\mathbb{Z}$ (size $\le 17 M_1 + 2 = O(\sqrt{n} \cdot 2^{n/2})$, padded to $2^{d_1}$) and running **20 independent trials of Section 4's explicit dyadic truncated BBHT** ($M_{\text{cap}, 1}^{\text{search}} = O(n^{1/4} 2^{n/4})$ per trial, using Section 4b's reversible exact-width Schönhage--Strassen multiplication (`CleanSSMulExact` at top-level $L_0 = 2n+4$: $O(n (\log_2 n)^{21/10})$ gates, $O(n)$ qubits, $O(\log_2 n \log_2\log_2 n)$-bit controller stack) plus reversible Barrett modular reduction ($O(n (\log_2 n)^{31/10})$ charged work per modular product, summing $2000n$ terms in $O(n^2 (\log_2 n)^{31/10})$ per BBHT step)) with threshold $0.18$ identifies $\hat{s}_1$ within $R_1 = \lceil 2 C M_1 \rceil$ of $s$ with failure $\le 2^{-12}$.
 
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
+2. **Stage 2 (Exact Full-Secret Recovery, Radius $0$):** Acquire $2000 n$ fresh raw copies $(k_i, P_i)$ via Section 3 ($\le n/3$ malformed, worst-case normalized score shift $< 0.0007$). On each $P_i$, apply $Z_N(+k_i \hat{s}_1)$ via $O(n^2)$ elementary schoolbook arithmetic and $p = n + 30$ controlled-$R_j$ gates synthesized via constructive geometric Solovay-Kitaev to precision $2^{-(2n+30)}$ ($O(n^4)$ Clifford+T gates each, $O(n)$ classical compiler space, total work $O(n^6)$ and trace-distance error $\le 2000 n (2\pi \cdot 2^{-(n+30)} + (n+30) 2^{-(2n+30)}) \le 2^{-15}$ by subadditivity of trace distance). Measure with independent $\beta_i \in \{0, 1\}$ and score $W_i(x)$ over integer offsets $x = u - R_1 \in [-R_1, R_1]$ ($u \in \{0,1\}^{d_2}$, $2^{d_2} = O(n^{3/2} \cdot 2^{n/2})$). Every wrong offset $x \ne s^{(2)}$ has clean expectation $< 0.10$ ($< 0.1007$ with malformed shift) vs $\ge 0.353$ ($> 0.3523$ with malformed shift) at $s^{(2)}$. Running **20 independent trials of explicit dyadic truncated BBHT** ($M_{\text{cap}, 2} = 36 \lceil 2^{d_2/2} \rceil = O(n^{3/4} \cdot 2^{n/4})$ per trial, $O(n^2 (\log_2 n)^{31/10})$ charged work per step via Stage 1's `CleanSSMulExact` + Barrett modular reduction) with threshold $0.22$ recovers exact $s = (\hat{s}_1 + s^{(2)}) \bmod N$ with failure $\le 2^{-12}$.
 
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
+Summing the finite-branch error ($< 2^{-19}$), QPE/QFT trace-distance budget ($2^{-20} + 2^{-15}$), and Stage 1–2 Azuma/BBHT failures ($< 2^{-10}$) gives total unconditional failure probability $< 2^{-7}$ on EVERY branch.
 
-## Fractional error tolerance
+## 6. Joint Worst-Case Resource Accounting
 
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Raw samples $Q(N, s)$:** Stage 1 uses $50000 n (\lfloor n/2 \\rfloor + 2) \le 25001 n^2$ copies and Stage 2 uses $2000 n$ copies, giving $Q(N, s) = O(n^2)$ on EVERY branch.
+- **Classical workspace $S_C(N, s)$:** Level-1 leaf labels $k_1, \dots, k_{m_1}$ ($O(n)$ bits each) occupy an $O(n^2)$-bit classical table (reused across nodes), giving $S_C(N, s) = O(n^2)$ bits on EVERY branch.
+- **Quantum workspace $S_Q(N, s)$:** Active level-1 search registers ($m_1 = O(n)$ qubits) plus $O(n)$ arithmetic/QPE/ancilla qubits give $S_Q(N, s) = O(n)$ qubits on EVERY branch.
+- **Total sequential work $T(N, s)$:** QPE label extraction takes $O(n^2 \cdot n^5) = O(n^7)$ gates; Including the $\lceil \log_2(S_C + 2) \rceil = O(\log_2 n)$ classical addressing charge per step: Stage 1 takes $50000 n \cdot O(n^{-1/4} 2^{n/4} n^2 (\log_2 n)^2) = O(2^{(1/4)n} n^{11/4} (\log_2 n)^2)$ charged work (from $M_{\text{rep}} = O(\log_2 n)$ sequential QPE trials and $O(n^2 \log_2 n)$ charged work per Grover step); Stage 2 BBHT takes $O(n^{3/4} \cdot 2^{n/4}) \cdot O(n^2 (\log_2 n)^{31/10}) = O(2^{(1/4)n} n^{11/4} (\log_2 n)^{31/10})$ charged work. Total $T(N, s) = O(2^{(1/4)n} n^{11/4} (\log_2 n)^{31/10})$ on EVERY branch.
+- **Error tolerance:** $\epsilon(n) = \frac{1}{100000 n}$ under Section 1, with unconditional success probability $\ge 1 - 2^{-7} > 2/3$.
