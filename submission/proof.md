@@ -1,104 +1,50 @@
-# Exhaustive shift testing
+# PreFilter-SubQuadSpace-SC32: Sub-Quadratic Classical Space (O(n^(3/2))), Linear Qubits (O(n)), and O(n 2^(n - (1/8)sqrt(n))) Samples via Stored-Prefix Filtering
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Exact Problem Statement and Parameters
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Fix any integer $N \ge 2$, let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, and fix an unknown secret $s \in \mathbb{Z}/N\mathbb{Z}$. Each acquired raw copy is an independent ideal coset state
+$$\rho_s = \frac{1}{N} \sum_{k=0}^{N-1} |\phi_k(s)\rangle\langle\phi_k(s)| \otimes |\chi_k\rangle\langle\chi_k|, \qquad \phi_k(s) = \frac{|0\rangle + \omega^{-ks}|1\rangle}{\sqrt{2}}, \quad \chi_k = \frac{1}{\sqrt{N}} \sum_{y=0}^{N-1} \omega^{ky}|y\rangle,$$
+so the fractional malformed-sample tolerance is $\epsilon(n) = 0$.
 
-## Correctness
+Fix the absolute constant $n_0 = 4096$. For $n \ge n_0$, set:
+$$m_{\text{pre}} := \lceil 4 \sqrt{n} \rceil, \qquad m_{\text{vf}} := 32 n + 1024, \qquad V_{\max} := \bigl\lceil 16 \cdot 2^{n - \sqrt{n}/8} \bigr\rceil.$$
 
-On a component with offset x, controlled subtraction produces
+## 2. Finite-Branch Cutoff ($n < n_0$)
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+For $n < n_0$, $N < 2^{4096}$ is bounded by an absolute constant. Collect $m_0 = 132096 > n_0$ independent ideal copies (satisfying Holevo's bound for every $N < 2^{4096}$), extract each label $k_i \in \mathbb{Z}/N\mathbb{Z}$ via explicit finite-round Kitaev iterative $X/Y$ phase tests using the fixed constant $r_{\text{est},0} = 128 n_0 + 4096 = 528384$ independent copies per bit (so each label bit errs with probability $\le 2\exp(-2 r_{\text{est},0} (1/4)^2) = 2 e^{-16 n_0 - 512} \ll 2^{-200}$; by a union bound over all $m_0 \cdot n_0$ extracted label bits, total label-extraction error is $\le m_0 n_0 \cdot 2 e^{-16 n_0 - 512} \ll 2^{-100}$). Measure the $m_0$ phase qubits with independent uniform coins $\beta_i \in \{0,1\}$ in $X$/$Y$ to obtain $y_i \in \{0,1\}$, compute the exact empirical score $S_{\text{small}}(x) = \frac{1}{m_0}\sum_{i=1}^{m_0} S_i(x)$ (where $S_i(x) = (-1)^{y_i}\cos(2\pi k_i x / N)$ for $\beta_i = 0$ and $-(-1)^{y_i}\sin(2\pi k_i x / N)$ for $\beta_i = 1$; exact integer accumulation scaled by $2^{24}$, degree-$11$ Horner--Taylor after octant reduction to $[0, \pi/4]$, per-term error $< 2^{-23}$) for all $x \in \mathbb{Z}/N\mathbb{Z}$, and output the first $x$ with $S_{\text{small}}(x) \ge 0.25$. By Hoeffding's inequality conditioned on all $m_0$ labels being exact, plus the union bound over label-extraction errors ($\ll 2^{-100}$), total failure probability is $< 2^{-19} < 2^{-7}$ in $O(1)$ resources on every branch. Henceforth assume $n \ge n_0 = 4096$.
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 3. Stored-Prefix Pre-Filter Algorithm
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+1. **Prefix Acquisition ($m_{\text{pre}} = \lceil 4 \sqrt{n} \rceil$ copies, $O(n^{3/2})$ classical bits):** Sequentially acquire $m_{\text{pre}}$ independent ideal copies. For each $i \in \{1, \dots, m_{\text{pre}}\}$, extract the exact label $k_i \in \mathbb{Z}/N\mathbb{Z}$ via Kitaev iterative $X/Y$ phase tests on $U_{-2^j \bmod N}|\chi_k\rangle = \omega^{+k 2^j}|\chi_k\rangle$ ($O(n)$ Cuccaro ripple-carry adder gates per step, octant decoder with $r_{\text{est}} = 128\lceil \log_2 n \rceil + 4096$ rounds, failure $\le 2^{-20} / m_{\text{pre}}$ per copy, $< 2^{-20}$ total), draw an independent uniform coin $\beta_i \in \{0, 1\}$, measure $P_i$ in the $X$ ($H$) or $Y$ ($HS^\dagger$) basis to obtain $y_i \in \{0, 1\}$, and store the tuple $(k_i, \beta_i, y_i)$. Total storage: $m_{\text{pre}} \cdot (n + 2) = O(n^{3/2})$ classical bits and $O(n)$ qubits.
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+2. **Streaming Pre-Filter & Hard-Capped Verification ($V_{\max} = \lceil 16 \cdot 2^{n - \sqrt{n}/8} \rceil$):** Initialize counter $v \leftarrow 0$. Iterate classically over $x = 0, 1, \dots, N - 1$ (holding only the current $n$-bit index $x$):
+   - Compute the 30-bit fixed-point empirical prefix score $S_{\text{pre}}(x) = \frac{1}{m_{\text{pre}}} \sum_{i=1}^{m_{\text{pre}}} S_i(x)$ by computing $r_i = (k_i x) \bmod N$ via schoolbook modular multiplication, extracting the top $40$ fractional bits of $r_i / N$, and evaluating $\cos(2\pi u)$ / $\sin(2\pi u)$ via reversible range reduction to $[0, 1/4]$ followed by fixed-point Horner--Taylor in $O(1)$ registers (total rounding error $< 2^{-25}$), where $S_i(x) = (-1)^{y_i} \cos(2\pi k_i x / N)$ for $\beta_i = 0$ and $-(-1)^{y_i} \sin(2\pi k_i x / N)$ for $\beta_i = 1$.
+   - If $S_{\text{pre}}(x) < 0.25$, continue to $x + 1$ without acquiring any new copies.
+   - If $S_{\text{pre}}(x) \ge 0.25$: increment $v \leftarrow v + 1$. **Hard branchwise cap:** if $v > V_{\max}$, immediately abort and output $0$. Otherwise acquire $m_{\text{vf}} = 32 n + 1024$ fresh independent ideal copies one at a time, extract each label $k'_j$ via Kitaev iterative $X/Y$ tests (reusing the same $O(n)$-qubit register, using $r_{\text{est,vf}} = 128 n + 4096 = \Theta(n)$ rounds per bit across the $n$ bits of $k'_j$ while reusing the single $|\chi_{k'_j}\rangle$ eigenstate register (no extra raw copies consumed), giving failure $\le 2^{-20}/(V_{\max} m_{\text{vf}})$ per copy and $O(n^3)$ gates / $O(n^3 \log_2 n)$ charged work per copy), measure in basis $\beta'_j \in \{0, 1\}$, and accumulate the running 30-bit score $S_{\text{vf}}(x) = \frac{1}{m_{\text{vf}}} \sum_{j=1}^{m_{\text{vf}}} S'_j(x)$ in $O(1)$ classical registers. If $S_{\text{vf}}(x) \ge 0.25$, immediately output $x$ and halt.
+   - If no candidate passes, output $0$.
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+## 4. Exact Correctness Proof (Every Branch)
 
-## Implementing the controlled subtraction
+Since each $S_i(x) \in [-1, 1]$ is independent across $i$ with $\mathbb{E}[S_i(s)] = \frac{1}{2} \pm 2^{-25}$ and $\mathbb{E}[S_i(x)] = 0 \pm 2^{-25}$ for every $x \ne s$:
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+1. **Prefix pass probability for true secret $s$:** By Hoeffding's inequality on $m_{\text{pre}} = \lceil 4\sqrt{n} \rceil$ terms (margin $\delta \ge 0.249$):
+   $$\Pr[S_{\text{pre}}(s) < 0.25] \le \exp\!\left(-\frac{2 m_{\text{pre}} (0.249)^2}{4}\right) \le e^{-0.124 \sqrt{n}} \le e^{-7.93} < 0.0004 \qquad (n \ge 4096).$$
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+2. **Prefix false-positive count & Markov cap:** For every wrong candidate $x \ne s$, Hoeffding's inequality gives:
+   $$\Pr[S_{\text{pre}}(x) \ge 0.25] \le \exp\!\left(-\frac{2 m_{\text{pre}} (0.249)^2}{4}\right) \le e^{-0.124 \sqrt{n}} \le 2^{-\sqrt{n}/8}$$
+   (since $0.124 / \ln 2 \approx 0.1789 > 1/8 = 0.125$). Hence $\mathbb{E}[\#{x \ne s : S_{\text{pre}}(x) \ge 0.25}] \le N \cdot 2^{-\sqrt{n}/8} \le 2^{n - \sqrt{n}/8}$. Even if $x = s$ also passes $S_{\text{pre}}$, the abort event $v > V_{\max}$ implies $\#{x \ne s : S_{\text{pre}}(x) \ge 0.25} \ge V_{\max}$. By Markov's inequality,
+   $$\Pr\bigl[\#{x \ne s : S_{\text{pre}}(x) \ge 0.25} \ge V_{\max}\bigr] \le \frac{2^{n - \sqrt{n}/8}}{16 \cdot 2^{n - \sqrt{n}/8}} = \frac{1}{16} = 0.0625.$$
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+3. **Fresh-copy verification accuracy:** For every candidate $x$ entering verification ($v \le V_{\max}$), Hoeffding's inequality on $m_{\text{vf}} = 32 n + 1024$ independent copies (margin $\delta \ge 0.249$) gives:
+   $$\Pr[S_{\text{vf}}(x) \text{ errs}] \le \exp\!\left(-\frac{2(32 n + 1024)(0.249)^2}{4}\right) \le e^{-0.99 n - 31} \ll 2^{-n - 44}.$$
+   By a union bound over all at most $V_{\max} \le 16 \cdot 2^n$ verified candidates, **every** verification check is correct with failure probability $\le 16 \cdot 2^{-44} = 2^{-40}$.
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+4. **Total unconditional failure probability:** Summing Kitaev extraction ($< 2^{-19}$), true-secret prefix miss ($< 0.0004$), Markov cap abort ($< 0.0625$), and verification error ($< 2^{-40}$) yields total failure $< 0.07 < 1/4$ (success probability **$> 0.93 > 3/4 > 2/3$**) for every $N \ge 2$ and every $s \in \mathbb{Z}/N\mathbb{Z}$.
 
-## Joint costs and indices
+## 5. Joint Worst-Case Resource Accounting (Every Branch)
 
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Total charged sequential work $T(N, s)$:** The prefix loop evaluates $S_{\text{pre}}(x)$ on $m_{\text{pre}} = O(\sqrt{n})$ stored tuples of $n$-bit labels for $N \le 2^n$ candidates, where each of the $m_{\text{pre}} = O(\sqrt{n})$ terms performs one $n$-bit schoolbook modular multiplication and range-reduced fixed-point trigonometric evaluation in $O(n^2)$ gates ($O(n^2 \log_2 n)$ charged work including the $\lceil \log_2(S_C + S_Q + 2)\rceil = \Theta(\log_2 n)$ address charge), giving $O(n^{5/2} (\log_2 n) \cdot 2^n)$ charged bit operations on every branch, while at most $V_{\max} \le 16 \cdot 2^{n - \sqrt{n}/8}$ verifications ($m_{\text{vf}} = O(n)$ copies each at $O(n^3 \log_2 n)$ charged work per copy) cost $O(V_{\max} \cdot n^4 \log_2 n) = O(n^4 (\log_2 n) 2^{n - \sqrt{n}/8}) = o(n^{5/2} (\log_2 n) 2^n)$ (exact growth index $1$).
+- **Peak classical workspace $S_C(N, s)$:** $m_{\text{pre}} = \lceil 4\sqrt{n} \rceil$ tuples of $n + 2$ bits plus $O(n)$ loop/accumulator registers = $O(n^{3/2})$ bits on every branch (exact growth index $0$).
+- **Peak quantum workspace $S_Q(N, s)$:** Single copy register + Kitaev ancillas reused sequentially = $O(n)$ qubits on every branch (exact growth index $0$).
+- **Total acquired raw copies $Q(N, s)$:** At most $m_{\text{pre}} + V_{\max} \cdot m_{\text{vf}} = O(n \cdot 2^{n - \sqrt{n}/8})$ raw copies on every branch (exact growth index $1$).
+- **Error tolerance:** $\epsilon(n) = 0$ (clean independent ideal coset copies).
