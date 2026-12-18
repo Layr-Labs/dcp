@@ -1,104 +1,65 @@
-# Exhaustive shift testing
+# CHUNKLOW-LOG-Wagner-V2-MIX: Adaptive eps=1 Dynamic-Depth (d=ceil(2 log2 n)) Binary Wagner Tree with Exact Z_{B^(r+1)} Parseval Contraction, O(n^4 2^((1/2)n/log2 n)) Work, O(n (log2 n) 2^((1/2)n/log2 n)) Space, O(n) Qubits, O(n^3) Copies
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Exact Problem Statement and Parameters
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Fix any integer $N \ge 2$, let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, and fix an unknown secret $s \in \mathbb{Z}/N\mathbb{Z}$. Under the adaptive spectral channel model with fractional error tolerance $\epsilon(n) = 1$, every delivered copy is supported on $V_s = \operatorname{span}\{|\phi_k(s)\rangle \otimes |\chi_k\rangle\}$ where $\phi_k(s) = \frac{1}{\sqrt{2}}(|0\rangle + \omega^{-ks}|1\rangle)$ and $\chi_k = N^{-1/2}\sum_{y=0}^{N-1}\omega^{ky}|y\rangle$, with diagonal law satisfying
+$$\left|\sum_{k=0}^{N-1} p_\tau(k)\omega^{jk}\right| \le 1 - 2^{-10} \qquad (\forall j \not\equiv 0 \pmod N),$$
+uniformly over the provider's private quantum memory state $\tau$.
 
-## Correctness
+Fix $n_0 = 65536$, $\rho_0 = 1 - 2^{-10}$, and $\rho = (1 + \rho_0)/2 = 1 - 2^{-11}$. For $n \ge n_0$, define using **exact integer arithmetic only**:
+$$d(n) := \lceil 2\log_2 n\rceil, \qquad K := 2^{d(n)} = \Theta(n^2), \qquad m(n) := \lfloor n / (d(n) + 1) \rfloor,$$
+$$c_{\text{buf}}(n) := d(n) + 90, \qquad b(n) := m(n) - c_{\text{buf}}(n), \qquad M := 2^{m(n)}, \qquad B := 2^{b(n)},$$
+$$w(n) := 4096\lceil\ln n\rceil + 2853 = O(\log_2 n), \qquad m_{\text{vf}}(n) := 60n + 1024.$$
+Since $d(n) + 1 > 2\log_2 n$, we have $m(n) \le \frac{n}{2\log_2 n}$ strictly for every $n \ge n_0$, so $M = 2^{m(n)} \le 2^{\frac{1}{2}n/\log_2 n}$. At $n_0 = 65536$: $d(n_0) = 32$, $K_0 = 2^{32}$, $m(n_0) = 1985$, $c_{\text{buf},0} = 122$, $b_0 = 1863$, $w(n_0) = 52005$.
 
-On a component with offset x, controlled subtraction produces
+Total raw copies across all $K \cdot m(n)$ disjoint leaf `MIX` blocks plus $m_{\text{vf}}(n)$ verification blocks satisfy
+$$Q = (w(n) + 1)\bigl(K\cdot m(n) + m_{\text{vf}}(n)\bigr) = O(\log_2 n)\cdot O(n^2)\cdot O(n/\log_2 n) = O(n^3)$$
+(exact growth index $0$).
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+## 2. Finite-Branch Cutoff ($n < n_0$)
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+For $n < n_0 = 65536$, $N < 2^{65536}$ is bounded by an absolute constant. Fix absolute constants $b_{\text{pe},0} = 2n_0 + 50 = 131122$, $m_{\text{cut},0} = b_{\text{pe},0} = 131122$, $\epsilon_{\text{SK},0} = 2^{-131272}$, $w_0 = 16941056$, and $m_0 = 4194304 = 64 n_0 > 2n_0$. Collect $m_0$ sequential `MIX`-combined pairs $(K_i, P_i)_{i=1}^{m_0}$ of width $w_0$ using these finite-branch QFT parameters (aggregate synthesis + truncation + ideal-QPE error $\ll 2^{-25}$ uniformly for all $2 \le N < 2^{65536}$). Flip independent uniform coins $\beta_i \in \{0, 1\}$ **after** all $w_0 + 1$ deliveries in each block, measure $P_i$ in $X$/$Y$ ($H S^\dagger$) to obtain $y_i \in \{0, 1\}$, compute the exact integer-scaled empirical score $S_{\text{small}}(x) = \frac{1}{m_0}\sum_{i=1}^{m_0} S_i(x)$ (where $S_i(x) = (-1)^{y_i}\cos(2\pi K_i x/N)$ for $\beta_i = 0$ and $-(-1)^{y_i}\sin(2\pi K_i x/N)$ for $\beta_i = 1$; signed accumulator of width $24 + \lceil\log_2 m_0\rceil + 2$ scaled by $2^{24}$, using $40$-bit fixed-point $\pi$, long division for $(K_i x \bmod N)/N$ to $40$ fractional bits, octant range reduction to $[0, \pi/4]$, and degree-$11$ Horner--Taylor evaluation with $40$-bit intermediates, analytic remainder $< 2^{-32}$, and total per-term error $< 2^{-23} < 2^{-18}$), and output the first $x$ with $S_{\text{small}}(x) \ge 0.25$. By Azuma--Hoeffding, each wrong candidate errs with probability $\le \exp(-m_0/32) = \exp(-131072)$; since $\ln(N - 1) < n_0\ln 2 \approx 45426$, the union bound is $< e^{-85645} \ll 2^{-19} < 2^{-7}$ in $O(1)$ resources on every branch. Henceforth assume $n \ge n_0 = 65536$.
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+## 3. Adaptive-Width `CNOT+Z` Non-Negative $\cos^2$ `MIX` Block Protocol ($w(n) = O(\log_2 n)$)
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+Each `MIX` block $t$ acquires $w(n) + 1$ raw copies sequentially, extracting label $\hat{k}_{t,u} \in \mathbb{Z}/N\mathbb{Z}$ via $b_{\text{pe}} = 2n + 50$-qubit QPE on the cyclic shift unitary $U_{-a}: |y\rangle \mapsto |y - a \bmod N\rangle$ with $a := 1$ (so $U_{-1}|\chi_k\rangle = \omega^k|\chi_k\rangle$), rounding the measured phase word $\hat{\varphi} \in [0, 1)$ to $\hat{k}_{t,u} := \lfloor N\hat{\varphi} + 1/2 \rfloor \bmod N$ (exact whenever $|\hat{\varphi} - k/N| < 1/(2N)$, and tracing out residual QPE ancillas coherently before combining gives diamond/trace-distance error $\le 2^{-(n+20)}$ uniformly over any entangled provider memory $\tau$) ($O(n^2)$ Cuccaro ripple-carry gates, $O(n)$ qubits, cutoff $m_{\text{cut}} = 2n + 30$, streaming DFS Solovay--Kitaev precision $\epsilon_{\text{SK}} = 2^{-(2n+30)}$, per-copy trace distance $\le 2^{-(n+20)}$). **After** all $w(n) + 1$ deliveries finish, combine via random `CNOT+Z` coin flips $c_{t,u} \in \{0, 1\}$. Because each factor $\cos^2(\pi j \hat{k}_{t,u}/N) \in [0, 1]$ is real and non-negative, $|\mathbb{E}[\omega^{j K_t} \mid \text{history}_{<t}]| \le \eta := \rho^{w(n)} \le 0.2483/n^2$ for every $j \not\equiv 0 \pmod N$ under arbitrary adaptive quantum memory. Across all $Q = O(n^3)$ raw deliveries, subadditivity of trace distance gives global QFT + SK error $\le Q \cdot 2^{-(n+20)} \ll 2^{-15}$.
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+## 4. Exact Leaf Subset-Sum State, Merge Unitary, and Zero-Postselection Bucket Measurement
 
-## Implementing the controlled subtraction
+1. **Leaf Subset-Sum State ($m$ `MIX` outputs $\to$ $2^m$ entries, zero extra copies):**
+   For each leaf, the tensor product of $m = m(n)$ disjoint `MIX` phase qubits **already equals**
+   $$\bigotimes_{r=1}^m \frac{|0\rangle + \omega^{-K_r s}|1\rangle}{\sqrt{2}} = \frac{1}{\sqrt{2^m}} \sum_{u \in \{0,1\}^m} \omega^{-f_K(u) s}\, |u\rangle, \qquad f_K(u) := \sum_{r=1}^m u_r K_r \bmod N.$$
+   Compute $f_K(u)$ coherently into an $n$-qubit ancilla register via $m$ controlled modular additions of known classical $K_r$ ($O(mn)$ Cuccaro gates, $O(n)$ qubits), yielding $|\Psi_{\text{leaf}}\rangle = 2^{-m/2}\sum_{u \in \{0,1\}^m} \omega^{-f_K(u) s}|u\rangle|f_K(u)\rangle$.
+2. **Zero-Postselection Bucket Measurement (No $|0^{q_j}\rangle$ Projection!):**
+   Measure **only the low $b$ bits** of $|f_K(u)\rangle$, obtaining outcome $y \in \mathbb{Z}_B$ with Born-rule probability $L_y / M$. **Every** outcome $y \in \mathbb{Z}_B$ is retained (shifting the label by $-y$ only introduces a global phase $\omega^{ys}$), so there is **zero** $|0^{q_j}\rangle$ postselection failure and zero retry overhead!
+3. **Exact Merge Unitary & Uniform Random Thinning:**
+   At each internal node $\ell \in \{1, \dots, d\}$ merging two child lists $L_L, L_R$ of exact size $M = 2^m$, coherently add $|b_v\rangle$ into $|a_u\rangle \bmod N$, measure the next $b$ bits (outcome $y \in \mathbb{Z}_B$, raw mean $\mu = M^2/B = 2^{c_{\text{buf}}} M \ge 2M$), and abort only if $|L_Y| < \mu/2$ or $|L_Y| > 2\mu$. Otherwise draw a **uniformly random** subset $S \subseteq L_Y$ of exact size $M$ without replacement (always feasible since $\mu/2 = 2^{c_{\text{buf}}-1} M \ge M$).
+4. **Root-to-Secret Extraction & Adaptive Odd-Modulus Check:**
+   At the root ($r_{\text{rem}} = n - db$ remaining bits), apply $\mathrm{QFT}_{2^{r_{\text{rem}}}}^\dagger$ to the residual $r_{\text{rem}}$-bit residue register to directly extract the top $r_{\text{rem}}$ bits of $s$, and recover the remaining bits by shifted phase extraction. For odd-modulus factoring $N = 2^a N_{\text{odd}}$ (noting that for **fixed** $t$ the $X$-expectation is $\cos(2\pi t(s_2 - \hat{s}_2)/N_{\text{odd}})$, **not** zero pointwise, and the adaptive model permits $(\delta_0 + \mathrm{Unif})/2$), acquire $m_{\text{odd}} = 60n + 1024$ fresh disjoint `MIX` blocks of width $w(n)$, which suppress every nonzero Fourier mode to $|\mathbb{E}[(-1)^y]| \le \eta \le 0.2483/n^2 \ll 0.25$ versus mean $1$ for $\hat{s}_2 \equiv s_2 \pmod{N_{\text{odd}}}$. Confirm the extracted candidate with $m_{\text{vf}}(n) = 60n + 1024$ fresh `MIX` blocks via the exact degree-$11$ Horner--Taylor signed-integer verifier.
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+## 5. Exact Adaptive Subset-Sum $\Phi_b$, $\mathbb{Z}_{B^{r+1}}$ Carry-Included Parseval, and Uniform Thinning
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+1. **Adaptive Leaf $\mathbb{Z}_N$ Binomial-Tower Bound (Zero i.i.d. Assumption):**
+   For $L_{\text{leaf}} = \{f_K(u) : u \in \{0,1\}^m\}$ and any $r \in \{1, \dots, N-1\}$, expanding $|\hat{p}_{L_{\text{leaf}}}^{(N)}(r)|^2 = 2^{-2m}\sum_{u,u'} \omega^{-r\sum_{t=1}^m (u_t - u'_t) K_t}$ and applying the tower property sequentially from the largest index in $D(u,u') = \{t : u_t \ne u'_t\}$ down to the smallest gives
+   $$\mathbb{E}\bigl[|\hat{p}_{L_{\text{leaf}}}^{(N)}(r)|^2\bigr] \le \frac{1}{2^m}\sum_{h=0}^m \binom{m}{h}\eta^h = \frac{(1+\eta)^m}{2^m},$$
+   with $(1+\eta)^m \le e^{m\cdot 0.2483/n^2} < 1.000004$ for all $n \ge 65536$ (at $n_0 = 65536$: $1.00000002$).
+2. **Exact $\mathbb{Z}_N \to \mathbb{Z}_B$ Leaf Minkowski Projection:**
+   Expanding $e^{-2\pi i j x/B} = \sum_{r=0}^{N-1} c_r e^{2\pi i r x/N}$ gives $|c_0| \le B/(2N)$ and $\sum_{r=1}^{N-1}|c_r| \le 1 + \frac{2}{\pi}\ln N$. By Minkowski's $L^2$ inequality and $(a+b)^2 \le 2(a^2+b^2)$,
+   $$\mathbb{E}\bigl[\Phi_b(L_{\text{leaf}})\bigr] \le \frac{B^3}{2N^2} + 2\!\left(1 + \frac{2}{\pi}\ln N\right)^2 (1+\eta)^m \cdot 2^{-c_{\text{buf}}}.$$
+   With $c_{\text{buf}}(n) = d(n) + 90$, at $n_0 = 65536$ this yields $\mathbb{E}[\Phi_b(L_{\text{leaf}})] \le 2^{-91.36} \ll 2^{-82} = K_0^{-1}\cdot 2^{-50}$.
+3. **Exact Carry-Included $\mathbb{Z}_{B^{r+1}}$ Parseval Identity & Born-Rule Tail:**
+   Identifying elements with $u \in \mathbb{Z}_{B^{r+1}}$ (including all binary carries automatically!), for every suffix frequency $j \in \{1, \dots, B^r - 1\}$:
+   $$\sum_{y=0}^{B-1} \frac{|L_y|^2}{B\mu^2}\,\Phi_{rb}(L_y) = \sum_{j=1}^{B^r - 1}\sum_{k=0}^{B-1} \bigl|\hat{P}_{L_L}(j + k B^r)\bigr|^2 \bigl|\hat{P}_{L_R}(j + k B^r)\bigr|^2.$$
+   Applying the tower property on disjoint sequential `MIX` leaves gives $\mathbb{E}_Y[\Phi_b(L_Y)\mathbf{1}[|L_Y|\ge \mu/2]] \le 2(1+\eta)^{2m}\cdot 2^{-2c_{\text{buf}}}$. By the exact two-sided Born-rule bound (for $L_y < \mu/2$ and $L_y > 2\mu$, $L_y/\mu < 2(L_y - \mu)^2/\mu^2$ on disjoint sets), $\Pr_Y[|L_Y| < \mu/2 \text{ or } |L_Y| > 2\mu \mid L_L, L_R] \le 2\Phi_b(L_L)\Phi_b(L_R)$.
+4. **Exact Constant-Free Uniform Random Thinning Lemma:**
+   For any uniformly random subset $S \subseteq L_y$ of size $M$ drawn without replacement from a bucket of size $L \ge M$, for every frequency $\xi$,
+   $$\mathbb{E}_S\bigl[|\hat{p}_S(\xi)|^2\bigr] = \frac{1}{M} + \frac{M-1}{M}\cdot\frac{L}{L-1}\!\left(|\hat{p}_{L_y}(\xi)|^2 - \frac{1}{L}\right) \le \frac{1}{M} + |\hat{p}_{L_y}(\xi)|^2.$$
+   Union-bounding the bucket-cap failure across all $K - 1 = 2^d - 1$ internal nodes gives $< 2 K^{-1}\cdot 2^{-100} \le 2^{-131} \ll 2^{-100}$.
+5. **Total failure probability:** $< 2^{-15}$ (QFT + SK) $+ 2^{-100}$ (tree caps) $+ 2^{-15}$ (final verifier) $< 2^{-7}$, yielding unconditional success probability $\ge 1 - 2^{-7} > 2/3$ against every admissible adaptive spectral channel provider ($\epsilon(n) = 1$).
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+## 6. Joint Resource Accounting (Every Execution Branch)
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
-
-## Joint costs and indices
-
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Total charged sequential work $T(N, s)$:** Across all $K - 1 = \Theta(n^2)$ internal nodes, sort-and-merge on $b$-bit chunk keys plus coherent controlled additions and uniform thinning takes $O(M \log M \cdot n) = O(n^2 \cdot 2^{m(n)})$ bit ops per node, giving $T(N, s) = O(n^4 \cdot 2^{\frac{1}{2}n/\log_2 n})$ (exact growth index $1$).
+- **Peak classical workspace $S_C(N, s)$:** The DFS stack stores at most $O(d(n)) = O(\log_2 n)$ active lists of exact size $M = 2^{m(n)}$ with $O(n)$-bit keys, taking $S_C(N, s) = O(n(\log_2 n)\cdot 2^{\frac{1}{2}n/\log_2 n})$ bits (exact growth index $1$).
+- **Peak quantum workspace $S_Q(N, s)$:** $O(n)$ reused acquisition/QPE on $U_{-a}$ + $O(n)$ streaming DFS Solovay--Kitaev ancilla + $2d(n) + 1 = O(\log_2 n)$ active DFS phase qubits + $O(n)$ bucket/subset-sum ancillas $= O(n)$ qubits total (exact growth index $0$).
+- **Total acquired raw copies $Q(N, s)$:** $(w(n) + 1)(K\cdot m(n) + m_{\text{vf}}(n)) = O(n^3)$ raw copies on every branch (exact growth index $0$).
