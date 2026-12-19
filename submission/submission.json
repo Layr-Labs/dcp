@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "CS-POLYQ: polynomial-qubit collimation sieve, time index 1/2",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every N >= 2 and every s in Z/NZ, the single algorithm CS-POLYQ specified in proof.md (Kuperberg's collimation sieve with polynomial quantum workspace, fixed parameters ell = ceil(sqrt n), kappa = ceil(log2 n) + 8, list length L = 2^ell, r = ell - kappa positions fixed per merge level, tree depth d = ceil((n-1)/r), per-request repetition rep = 200*ceil(log2(n+2)), and a Kitaev iterative phase-estimation decoder that reads phi = s/N from controlled labels 2^R produced by the sieve for R = 0..n-2 and disambiguates the O(1) integer candidates for s), with n = ceil(log2 N), recovers the entire secret s with unconditional success probability at least 2/3 on every execution branch. In the challenge's charged Clifford+T / bit-operation model this same algorithm and parameter choice has worst-case, every-branch total work T(N) = O(2^(2 sqrt n) n^2 (log2 n)^3), which is upper-bounded by the declared uniform envelope B_T(n) = 2^(4 sqrt n) n^4. All hidden constants are absolute (independent of N, s, and sampled outcomes); the finitely many n below an absolute threshold are handled by the exhaustive shift-tester in proof.md Section 6 and only enlarge the constants. The growth index of B_T is exactly 1/2 and is independent of the exponential constant. This holds jointly with the classical-space, quantum-space and sample bounds below for the same algorithm and configuration.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -21,8 +21,8 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
+              "coefficient": "4",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
@@ -32,56 +32,10 @@
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
+      "statement": "For the same algorithm CS-POLYQ and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace on every execution branch is S_C(N) = O(2^(sqrt n) n^2) bits, upper-bounded by the declared envelope B_C(n) = 2^(2 sqrt n) n^2, with n = ceil(log2 N) and absolute constants. This counts the depth-first stack of at most d+1 live label lists of L = 2^ell labels of n bits each, plus gate-description and counter scratch. Its growth index is exactly 1/2 and is independent of the exponential constant. This holds jointly with the stated time, quantum-workspace and sample bounds and unconditional full-secret success probability at least 2/3.",
       "score": {
         "numerator": "1",
-        "denominator": "1"
+        "denominator": "2"
       },
       "evidence": [
         "proof.md"
@@ -96,25 +50,77 @@
           "coefficient": "1",
           "exponent": [
             {
-              "coefficient": "1",
-              "nPower": "1",
+              "coefficient": "2",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
-          "nPower": "1",
+          "nPower": "2",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same algorithm CS-POLYQ and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace on every execution branch is S_Q(N) = O(n) qubits, upper-bounded by the declared envelope B_Q(n) = n^2, with n = ceil(log2 N) and absolute constants. The depth-first collimation holds at most d+1 = O(sqrt n) live phase vectors, each on ceil(log2 L) = ell = O(sqrt n) index qubits, plus O(n) reusable merge scratch. Its growth index is exactly 0. This holds jointly with the stated time, classical-workspace and sample bounds and unconditional full-secret success probability at least 2/3.",
+      "score": {
+        "numerator": "0",
+        "denominator": "1"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [],
+          "nPower": "2",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm CS-POLYQ and configuration in proof.md, for every N >= 2 and every s in Z/NZ, the total number Q(N) of fresh DCP source copies acquired on every execution branch, including every discarded copy and every failed or restarted merge attempt up to the explicit per-request caps, is Q(N) = O(2^(sqrt n) n^2) = O(2^(sqrt n) (log2 N)^2), upper-bounded by the declared uniform envelope B_samples(n) = 2^(2 sqrt n) n^2, with n = ceil(log2 N) and absolute constants. The count is driven by the per-tree cap Q_tree = 4*ell*2^d times the repetition and the O(n log n) decoder deliveries. Its growth index is exactly 1/2 and is independent of the exponential constant. This holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability at least 2/3.",
+      "score": {
+        "numerator": "1",
+        "denominator": "2"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "2",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "2",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same algorithm CS-POLYQ and configuration in proof.md, the proved fractional error tolerance is epsilon(n) = 0: the correctness and resource analysis requires every acquired copy to be an independent ideal coset state. Under this clean-input promise, for every N and s, full-secret recovery succeeds with probability at least 2/3 jointly with all four resource bounds. No positive corruption tolerance is asserted, and this is not a proof that greater tolerance is impossible.",
       "evidence": [
         "proof.md"
       ],
       "structured": {
         "version": "dcp-fractional-error-tolerance-v1",
         "expression": "0",
-        "error_model": "Malformed fraction among acquired copies. The proved guarantee requires every copy to be an independent ideal coset state; no behavior is promised for malformed copies."
+        "error_model": "All acquired copies are independent ideal coset states."
       }
     }
   ],
