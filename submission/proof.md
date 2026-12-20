@@ -1,104 +1,63 @@
-# Exhaustive shift testing
+# PreFilter-BlockStrassen-MIX: Rank-1 Tensor Factorization & Exact Integer Block-Strassen PreFilter ($T = O(n^{81/100} 2^n)$, $S_C = O(n^3)$, $S_Q = O(n)$, $Q = O(n)$, $\epsilon = 1$)
 
-This is a simple exponential-time baseline for every N ≥ 2 and every s in Z/NZ.
-It makes no claim of novelty. Set n = ceil(log₂ N) and k = n+2.
-Use the single algorithm below for all four resource claims.
+## 1. Exact Problem Statement and Parameters
 
-For t = 0, …, N−1, perform k independent tests using fresh source copies.
-In a test, apply controlled subtraction of t modulo N to the second register,
-conditioned on the first qubit being 1. Then measure the first qubit in the
-X basis. If any result is −, reject t and move to the next value. If all k
-results are +, output t and halt. Discard each used sample before the next test.
-If no t passes, output 0 (the proof shows this branch has probability zero).
+Fix any integer $N \ge 2$, let $n = \lceil \log_2 N \rceil$, $\omega = \exp(2\pi i / N)$, and fix an unknown secret $s \in \mathbb{Z}/N\mathbb{Z}$. Under the adaptive spectral channel model with fractional error tolerance $\epsilon(n) = 1$, every delivered copy is supported on $V_s = \operatorname{span}\{|\phi_k(s)\rangle \otimes |\chi_k\rangle\}$ with diagonal law satisfying
+$$\left|\sum_{k=0}^{N-1} p_\tau(k)\omega^{jk}\right| \le 1 - 2^{-10} \qquad (\forall j \not\equiv 0 \pmod N),$$
+uniformly over the provider's private quantum memory state $\tau$.
 
-## Correctness
+Fix the absolute constants $n_0 = 4096$, $w = 2853$, $\rho_0 = 1 - 2^{-10}$, and $\rho = (1 + \rho_0)/2 = 1 - 2^{-11}$. For $n \ge n_0$, define using **exact integer arithmetic only** (`bit_length`, zero irrational ceilings):
+$$m_{\text{pre}} := 2^{\lceil \log_2(64 n) \rceil}, \qquad B := 2^{\lceil \log_2(n^2) \rceil}, \qquad m_{\text{vf}} := 60 n + 1024, \qquad V_{\max} := 256.$$
+Note that $m_{\text{pre}}$ and $B$ are exact powers of $2$ satisfying $64 n \le m_{\text{pre}} < 128 n$, $n^2 \le B < 2 n^2$, and $m_{\text{pre}} \mid B$ (since for all $n \ge 4096$, $128 n < n^2$). Thus $R := B / m_{\text{pre}} \ge 1$ is an exact integer power of $2$. Let $H := \lceil N / B \rceil$ and $T_{\text{sup}} := \lceil H / m_{\text{pre}} \rceil$. Since $N \ge 2^{4095} \gg B \cdot m_{\text{pre}}$, we have $T_{\text{sup}} \cdot m_{\text{pre}} \cdot B < 2 N$.
 
-On a component with offset x, controlled subtraction produces
+## 2. Finite-Branch Cutoff ($n < n_0$)
 
-$$
-\frac{|0,x\rangle+|1,(x+s-t)\bmod N\rangle}{\sqrt2}.
-$$
+For $n < n_0 = 4096$, $N < 2^{4096}$ is bounded by an absolute constant. Fix absolute constants $b_{\text{pe},0} = 8242$, $w_0 = 16941056$, and $m_0 = 4194304 > 2 n_0$. Collect $m_0$ sequential `MIX`-combined pairs $(K_i, P_i)_{i=1}^{m_0}$ of width $w_0$ using separate finite-branch QFT parameters $b_{\text{pe},0} = 8242$, zero rotation truncation ($m_{\text{cut},0} = b_{\text{pe},0}$), and fixed per-gate Solovay--Kitaev precision $\epsilon_{\text{SK},0} = 2^{-8392}$ (across all $Q_0 = m_0(w_0+1)$ copies and at most $b_{\text{pe},0}^2$ controlled rotations per copy, aggregate synthesis + truncation + ideal-QPE error is $\ll 2^{-25}$ uniformly for all $2 \le N < 2^{4096}$). Flip independent uniform coins $\beta_i \in \{0, 1\}$ **after** all $w_0 + 1$ deliveries in each block, measure $P_i$ in $X$/$Y$ to obtain $y_i \in \{0, 1\}$, compute the exact integer-scaled empirical score $S_{\text{small}}(x) = \frac{1}{m_0}\sum_{i=1}^{m_0} S_i(x)$ (where $S_i(x) = (-1)^{y_i}\cos(2\pi K_i x/N)$ for $\beta_i = 0$ and $-(-1)^{y_i}\sin(2\pi K_i x/N)$ for $\beta_i = 1$; signed accumulator scaled by $2^{24}$, explicit octant range reduction to $[0, \pi/4]$, degree-$11$ Horner--Taylor remainder $< 2^{-32}$, zero overflow/rounding), and output the first $x$ with $S_{\text{small}}(x) \ge 0.25$. By Azuma--Hoeffding ($m_0 / 32 = 131072 > n_0 \ln 2 + 14 \approx 2853$) and a union bound over all $N - 1 < 2^{4096}$ wrong candidates, failure is $< 2^{-19} < 2^{-7}$ in $O(1)$ resources on every branch. Henceforth assume $n \ge n_0 = 4096$.
 
-When t = s, this is |+⟩|x⟩, so the test always returns +. When t ≠ s,
-the two second-register basis states are distinct. Tracing them out gives
-I/2 on the first qubit, so the test returns + with probability exactly 1/2.
-This holds for each x, hence also for the mixed source.
+## 3. Exact `CNOT+Z` Non-Negative $\cos^2$ `MIX` Block Protocol ($w = 2853$)
 
-Fresh independent copies make the probability of k consecutive + results for
-an incorrect t exactly 2^{-k}, conditional on reaching that t. The correct t
-never fails. The probability of outputting any incorrect earlier value is at
-most the union bound
+Each `MIX` block acquires $w + 1 = 2854$ raw copies sequentially, reusing $O(n)$ qubits. On each copy $u \in \{0, \dots, w\}$, extract label $\hat{k}_u \in \{0, \dots, N-1\}$ via $b_{\text{pe}} = 2n + 50$-qubit QPE on $U_{-1}$ ($U_{-1}|\chi_k\rangle = \omega^k|\chi_k\rangle$, rounding $\hat{k} = \lfloor N\hat{\varphi} + 1/2\rfloor \bmod N$; $O(n^2)$ gates, $O(n)$ qubits, DFS streaming Solovay--Kitaev precision $\epsilon_{\text{SK}} = 2^{-(2n+100)}$, per-copy error $\le 2^{-(n+20)}$). **After** all $w + 1$ deliveries finish, initialize $(K_{\text{acc}}, P_{\text{acc}}) \leftarrow (\hat{k}_0, P_0)$; for $u = 1, \dots, w$, flip independent uniform coin $c_u \in \{0, 1\}$: if $c_u = 0$, discard $P_u$; if $c_u = 1$, apply $\operatorname{CNOT}(P_{\text{acc}} \to P_u)$, measure $P_u$ in the $Z$ basis ($m_u \in \{0, 1\}$), and update $K_{\text{acc}} \leftarrow (K_{\text{acc}} + (-1)^{m_u}\hat{k}_u) \bmod N$. Output $(K, P) = (K_{\text{acc}}, P_{\text{acc}})$. Since every factor $\cos^2(\pi j \hat{k}_u/N) \in [0, 1]$ is non-negative, $|\mathbb{E}[\omega^{jK} \mid \text{history}_{<t}]| \le \rho^{2853} < 0.2483$ for all $j \not\equiv 0 \pmod N$. By subadditivity of trace distance, since total raw copies satisfy $Q = (w+1)(m_{\text{pre}} + V_{\max} m_{\text{vf}}) = O(n)$, the global QPE + Solovay--Kitaev trace distance error across the entire execution is $\le Q \cdot 2^{-(n+20)} = O(n 2^{-n-20}) \ll 2^{-25}$.
 
-$$
-(N-1)2^{-k}<2^n2^{-(n+2)}=\frac14.
-$$
+## 4. Rank-1 Tensor Factorization & Exact Integer Block-Strassen Pre-Filter
 
-Thus full-secret recovery succeeds with probability greater than 3/4, in
-particular at least 2/3, for every N and s. This is unconditional: no
-postselection is assumed.
+Acquire $m_{\text{pre}} = 2^{\lceil \log_2(64n)\rceil}$ sequential `MIX` blocks, flip independent uniform coins $\beta_i \in \{0, 1\}$ **after** each block finishes, measure $P_i$ in $X$/$Y$ to obtain $y_i \in \{0, 1\}$, and define the signed score multiplier $\sigma_i := (-1)^{y_i}$ and phase offset $\psi_i := \beta_i \pi / 2$. For any candidate $x = x_{\text{hi}} B + x_{\text{lo}}$ ($0 \le x_{\text{lo}} < B$, $0 \le x_{\text{hi}} < H$), the exact trigonometric addition identity gives:
+$$S_i(x) = \sigma_i \cos\!\left(\frac{2\pi K_i x_{\text{hi}} B}{N} + \psi_i\right)\cos\!\left(\frac{2\pi K_i x_{\text{lo}}}{N}\right) - \sigma_i \sin\!\left(\frac{2\pi K_i x_{\text{hi}} B}{N} + \psi_i\right)\sin\!\left(\frac{2\pi K_i x_{\text{lo}}}{N}\right).$$
+Hence the score array $S_{\text{pre}}(x_{\text{hi}}, x_{\text{lo}}) = \frac{1}{m_{\text{pre}}} \sum_{i=0}^{m_{\text{pre}}-1} S_i(x_{\text{hi}} B + x_{\text{lo}})$ is the difference of two exact rank-$m_{\text{pre}}$ matrix products:
+$$S_{\text{pre}} = \frac{1}{m_{\text{pre}}}\big(U_{\text{re}} V_{\cos}^\top - U_{\text{im}} V_{\sin}^\top\big).$$
 
-## Implementing the controlled subtraction
+**Fixed-Point Quantization (Scale $S_0 := 2^{28}$):**
+Compute every $\cos/\sin$ entry using $40$-bit fixed-point phase $\phi_i \in [0, 2^{n+40})$, **first** slicing `top40 = phi_i >> n` (exact phase error $< 2^n \cdot 2^{-(n+40)} + 2^{-40} < 2^{-39}$), applying octant range reduction to $[0, \pi/4]$ and degree-$11$ Horner--Taylor evaluation (remainder $< 2^{-32}$), and rounding to a signed $30$-bit integer in $[-2^{28}, 2^{28}]$ (per-entry error $|\delta| \le 2^{-27}$).
+- **Precompute $V_{\cos}, V_{\sin} \in \mathbb{Z}^{B \times m_{\text{pre}}}$ once** (partitioned into $R = B / m_{\text{pre}}$ column-tiles of size $m_{\text{pre}} \times m_{\text{pre}}$): for each $i$, set $\theta_{\text{lo}, i} := \lfloor 2^{n+40} K_i / N \rfloor$, initialize $\phi_{\text{lo}, i} \leftarrow 0$, and for $x_{\text{lo}} = 0, \dots, B - 1$, **first** evaluate/store $(V_{\cos}[x_{\text{lo}}, i], V_{\sin}[x_{\text{lo}}, i])$ from $\phi_{\text{lo}, i}$, **then** update $\phi_{\text{lo}, i} \leftarrow (\phi_{\text{lo}, i} + \theta_{\text{lo}, i}) \bmod 2^{n+40}$.
+- **Incremental $U_{\text{re}}, U_{\text{im}}$ super-blocks:** For each $i$, precompute $K'_i := (K_i B) \bmod N$, $\theta_{\text{hi}, i} := \lfloor 2^{n+40} K'_i / N \rfloor$, and initialize $\phi_{\text{hi}, i} \leftarrow 0$. For each super-block $t = 0, \dots, T_{\text{sup}} - 1$ (covering rows $x_{\text{hi}} = t m_{\text{pre}} + a$, $0 \le a < m_{\text{pre}}$):
+  1. Fill the $m_{\text{pre}} \times m_{\text{pre}}$ integer tiles $U_{\text{re}}^{(t)}, U_{\text{im}}^{(t)}$ sequentially: for each $a = 0, \dots, m_{\text{pre}} - 1$, **first** evaluate $\sigma_i \cos(\cdot + \psi_i)$ and $\sigma_i \sin(\cdot + \psi_i)$ from current $\phi_{\text{hi}, i}$ (zero shift error at $x_{\text{hi}} = 0$), **then** update $\phi_{\text{hi}, i} \leftarrow (\phi_{\text{hi}, i} + \theta_{\text{hi}, i}) \bmod 2^{n+40}$.
+  2. For each column-tile $r = 0, \dots, R - 1$ (covering $x_{\text{lo}} = r m_{\text{pre}} + c$, $0 \le c < m_{\text{pre}}$), compute the **exact integer matrix products**
+     $$P_1 = U_{\text{re}}^{(t)} \big(V_{\cos}^{(r)}\big)^\top, \qquad P_2 = U_{\text{im}}^{(t)} \big(V_{\sin}^{(r)}\big)^\top$$
+     using recursive **Strassen multiplication over $\mathbb{Z}$** on exact power-of-$2$ dimension $m_{\text{pre}} \times m_{\text{pre}}$ (7 recursive sub-products per level, $1\times 1$ base case).
+  3. **Exact Strassen Intermediate Bit-Width (Zero Overflow, Zero Rounding):** At top level, $|U|, |V| \le 2^{28}$. Each recursive split increases input magnitudes by at most $2\times$ (at depth $d = \log_2 m_{\text{pre}}$, base-case operands are $\le m_{\text{pre}} \cdot 2^{28}$, products $\le m_{\text{pre}}^2 \cdot 2^{56}$), and combining the 4 quadrants increases magnitudes by at most $4\times$ per level, giving a strict uniform bound $\le m_{\text{pre}}^4 \cdot 2^{56}$ at every intermediate node. Using signed integer width $W_{\text{str}} := 56 + 4 \log_2 m_{\text{pre}} + 4 = O(\log_2 n)$ guarantees zero overflow and **exact** agreement with naive integer matrix multiplication.
+  4. **Threshold Scan & Verification:** For each $(a, c)$ in the tile with $x := (t m_{\text{pre}} + a) B + (r m_{\text{pre}} + c) < N$, test exact integer inequality $P_1[a, c] - P_2[a, c] \ge \lfloor 0.31 \cdot m_{\text{pre}} \cdot 2^{56} \rfloor$. If true, increment $v \leftarrow v + 1$; if $v > V_{\max} = 256$, immediately abort and output $0$. Else acquire $m_{\text{vf}} = 60 n + 1024$ fresh `MIX` blocks sequentially (reusing $O(n)$ qubits), compute the exact integer-scaled score $S_{\text{vf}}(x)$ (error $< 2^{-23}$), and output $x$ immediately if $S_{\text{vf}}(x) \ge 0.31$.
 
-On n-bit strings define f_t(y) = (y−t) mod N for y < N, and f_t(y) = y
-for y ≥ N. This is a permutation; its inverse is conditional addition of t
-modulo N on the same valid range. The extension ensures a unitary on the entire
-register even when N is not a power of two.
+## 5. Exact Error Budget & Azuma--Hoeffding Correctness ($\epsilon = 1$)
 
-Comparisons and subtraction/addition with carry are Boolean circuits of O(n)
-gates and wires: scan the bits once for each comparison or arithmetic
-operation, retaining the carry/borrow. Comparing with N and t and selecting
-between y−t and y+N−t requires a fixed number of such operations on n+1 bits.
-An n-bit result is selected; the valid modular result is below N.
+**Approximation Error:** Each quantized factor differs from its exact trigonometric value by $\le 2^{-27}$, so each product differs by $\le 2 \cdot 2^{-27} + 2^{-54} < 2^{-25}$, and each difference $u_{\text{re}} v_{\cos} - u_{\text{im}} v_{\sin}$ differs by $< 2^{-24} \ll 2^{-18}$. Because Strassen over $\mathbb{Z}$ is exact, averaging over $m_{\text{pre}}$ terms yields $|\tilde{S}_{\text{pre}}(x) - S_{\text{pre}}(x)| < 2^{-24} \ll 2^{-18}$ uniformly for all $x \in [0, N)$ and all $N \ge 2$.
 
-Reversible evaluation can retain each Boolean gate's value in a fresh bit,
-XOR the result into a target register, and reverse all gates to clear the
-intermediate bits. NOT, CNOT, and Toffoli implement these steps; Toffoli has
-an exact constant-size Clifford+T decomposition. For a permutation, compute
-f_t into a zero register, swap registers, and XOR f_t^{-1} of the new first
-register into the old input, clearing that old input. Choosing the identity
-on control 0 and f_t on control 1 makes this the required controlled
-permutation. Its inverse computation uses the same control.
+**Azuma--Hoeffding Bounds:** Every term $S_i(x) \in [-1, 1]$ satisfies $\mathbb{E}[S_i(s) \mid \text{history}_{<i}] > 0.499$ and $\mathbb{E}[S_i(x) \mid \text{history}_{<i}] \le \frac{1}{2}\rho^w + 2^{-18} < 0.125$ for every $x \ne s$. With threshold $\tau = 0.31$ (margin $\delta \ge 0.185$, $\delta^2/2 = 0.0171125$) and $m_{\text{pre}} \ge 64 n$:
+1. **True-secret prefix miss:** $\Pr[\tilde{S}_{\text{pre}}(s) < 0.31] \le \exp(-64 n \cdot 0.0171125) = \exp(-1.0952 n) \le 2^{-n} \le 2^{-4096} \ll 2^{-100}$.
+2. **Markov cap:** Every $x \ne s$ passes with probability $\le 2^{-n}$. Expected false positives across $N - 1 < 2^n$ candidates are $\le 1$. Since $v = v_{\text{wrong}} + \mathbf{1}[s\text{ passes}] \le v_{\text{wrong}} + 1$, the abort event $v > 256$ implies $v_{\text{wrong}} \ge 256$; Markov's inequality therefore bounds $\Pr[v > 256] \le \Pr[v_{\text{wrong}} \ge 256] \le 1/256 = 2^{-8}$.
+3. **Verification accuracy:** Each verification errs with probability $\le \exp(-(60n + 1024)(0.185)^2/2) < e^{-1.026 n - 17.5} \ll 2^{-n - 25}$. Union-bounding over at most $V_{\max} = 256$ checks gives failure $\le 256 \cdot 2^{-n - 25} \ll 2^{-17}$.
+4. **Total unconditional failure probability:** $< 2^{-25} + 2^{-100} + 2^{-8} + 2^{-17} < 2^{-7}$ (success $\ge 1 - 2^{-7} > 2/3$ against every admissible provider at $\epsilon = 1$).
 
-These constructions use O(n) gates and temporary wires per evaluation;
-the conservative bounds O(n²) gates and O(n²) qubits suffice here. A uniform
-classical generator emits their regular carry/comparison gates using binary
-counters and the at-most-(n+1)-bit constants N,t. It needs at most O(n²) working bits and
-O(n³) bit operations per test, including address handling and synthesis of
-the fixed-size gates. There is no stored exponential circuit or lookup table.
-The X-basis measurement is a Hadamard followed by a computational-basis
-measurement.
+## 6. Joint Worst-Case Resource Accounting
 
-## Joint costs and indices
-
-There are at most N(n+2) samples and tests on every execution branch.
-Each sample costs n+1; the preceding conservative O(n³) work bound per test
-also covers source acquisition, initialization, disposal, measurement, and
-loop bookkeeping. The peak workspace is reused between tests. Thus this
-same algorithm has uniform worst-case bounds
-
-$$
-T(N,s)=O(Nn^4)\subseteq O(2^n n^4),\qquad
-S_C(N,s)=O(n^2),\qquad S_Q(N,s)=O(n^2),\qquad
-Q(N,s)\le N(n+2)=O(2^n n).
-$$
-
-All hidden constants are absolute; enlarging them covers the finitely many
-small bit lengths. These are upper bounds, not tight space estimates.
-
-For B_T(n)=2^n n^4, log₂ B_T(n)=n+4 log₂ n, so the definition in the rules
-gives g(B_T)=1. For either space envelope n², log₂ B(n)=2 log₂ n gives
-g(B)=0. Fixed multiplicative constants do not change these limits.
-For the sample envelope B_samples(n)=2^n n, log₂ B_samples(n)=n+log₂ n,
-so g(B_samples)=1. The four resource indices are [1, 0, 0, 1]; only time
-is a numeric objective, so the published score vector is [1]. The stronger
-N-dependent time and sample bounds and polynomial space expressions remain
-in the claim statements. Sample count includes all unsuccessful tests and
-discarded copies, independently of how little quantum workspace is retained.
-
-## Fractional error tolerance
-
-The preceding correctness and resource proof assumes that all acquired copies
-are independent ideal coset states. It therefore establishes the malformed-sample
-fractional guarantee epsilon(n)=0 jointly with all four bounds, for the same algorithm.
-No positive tolerance is claimed or scored. This describes the proved guarantee;
-it does not assert that the algorithm's maximum possible tolerance is zero.
+- **Total charged sequential work $T(N, s)$:**
+  - Precompute $V_{\cos}, V_{\sin}$: $B \cdot m_{\text{pre}} \cdot O(n \log_2 n) = O(n^4 \log_2 n) = o(2^n)$.
+  - Form all $T_{\text{sup}}$ tiles of $U_{\text{re}}, U_{\text{im}}$: $H \cdot m_{\text{pre}} \cdot O(n \log_2 n) = O\bigl(\frac{2^n}{n^2} \cdot n \cdot n \log_2 n\bigr) = O((\log_2 n)\, 2^n) = o(n^{81/100} 2^n)$.
+  - Exact integer Block-Strassen ($2$ calls per tile, $T_{\text{sup}} \cdot R < 2 N / m_{\text{pre}}^2$ tiles): each $m_{\text{pre}} \times m_{\text{pre}}$ Strassen call performs $O(m_{\text{pre}}^{\log_2 7})$ arithmetic operations on $W_{\text{str}} = O(\log_2 n)$-bit integers with $O(\log_2 n)$-bit tile addressing ($O((\log_2 n)^2)$ charged bit ops per arithmetic op), giving
+    $$O\!\left(\frac{2^n}{m_{\text{pre}}^2} \cdot m_{\text{pre}}^{\log_2 7} \cdot (\log_2 n)^2\right) = O\!\left(n^{\log_2 7 - 2} (\log_2 n)^2 \cdot 2^n\right) = O\!\left(n^{81/100} \cdot 2^n\right),$$
+    since $\log_2 7 - 2 \approx 0.807355 < 0.81 = 81/100$ (swallowing $(\log_2 n)^2$ strictly).
+  - Threshold scan over $T_{\text{sup}} R m_{\text{pre}}^2 < 2N$ entries: $O((\log_2 n)\, 2^n) = o(n^{81/100} 2^n)$.
+  - Prefix acquisition & at most $V_{\max} = 256$ verifications: $\operatorname{poly}(n) = o(2^n)$.
+  - **Total:** $T(N, s) = O(n^{81/100} \cdot 2^n)$ bit operations on every branch (growth index $1$).
+- **Peak classical workspace $S_C(N, s)$:** Holding $V_{\cos}, V_{\sin}$ uses $2 B m_{\text{pre}} \cdot 30 = O(n^3)$ bits; one $U^{(t)}$ tile uses $O(n^2)$ bits; Strassen recursion stack uses $\sum_{j=0}^{\log_2 m_{\text{pre}}} O\bigl((m_{\text{pre}}/2^j)^2 \log_2 n\bigr) = O(n^2 \log_2 n)$ bits; phase arrays use $2 m_{\text{pre}}(n + 40) = O(n^2)$ bits. **Total:** $S_C(N, s) = O(n^3)$ bits on every branch (growth index $0$).
+- **Peak quantum workspace $S_Q(N, s)$:** $O(n)$ qubits on every branch (growth index $0$).
+- **Total acquired raw copies $Q(N, s)$:** $(w + 1)(m_{\text{pre}} + V_{\max} m_{\text{vf}}) = O(n)$ raw copies on every branch (growth index $0$).
+- **Error tolerance:** $\epsilon(n) = 1$ (full adaptive spectral channel model).
