@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "title": "Exhaustive shift testing with polynomial workspace",
+  "title": "LINSPACE-SUBGRID-EH: strictly linear classical and quantum space with sub-2^n time and samples",
   "claims": [
     {
-      "statement": "For every N >= 2 and every s in Z/NZ, exhaustive shift testing in proof.md, with n = ceil(log2 N) and k = n+2 tests per candidate, recovers the entire s with unconditional probability > 3/4. In the challenge model this same algorithm has worst-case total work T(N,s) = O(N n^4), hence the uniform bit-length envelope B_T(n) = 2^n n^4. All constants are absolute. The growth index of this envelope is exactly 1. This holds jointly with the two workspace bounds and sample bound below.",
+      "statement": "For every integer N >= 2 and every s in Z/NZ, the single algorithm LINSPACE-SUBGRID-EH in proof.md (n = ceil(log2 N); finite branch exhaustive shift testing with n+4 tests per candidate for n < 4096; main branch for n >= 4096 with b = 4*floor(sqrt(n)), M = 2^b, m = 48b, g = b + ceil(log2(256m)), G = 2^g, K = 2^{g-b}, L_kit = n+2, R_kit = 1600(n+30), J_max = ceil(n/(b-3))+1, Q_sub = ceil(2mN/M), k_fin = b+10, l_max = ceil(log2(n^2))+26, eps_rot = 2^{-24} n^{-2}) recovers the entire s with unconditional probability > 3/4. In the challenge model dcp-uniform-clifford-t-bit-operations-v1, on every execution branch this same algorithm has worst-case total sequential work T(N,s) = O(2^{n - 3 n^{1/2}}). All constants are absolute. The growth index of the envelope B_T(n) = 2^{n - 3 n^{1/2}} is exactly 1. This holds jointly with the two linear workspace bounds, the sample bound, and the clean-input error tolerance below.",
       "score": {
         "numerator": "1",
         "denominator": "1"
@@ -24,90 +24,100 @@
               "coefficient": "1",
               "nPower": "1",
               "logPower": "0"
-            }
-          ],
-          "nPower": "4",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak classical workspace is S_C(N,s) = O(n^2) bits, with n = ceil(log2 N) and an absolute constant. Its envelope B_C(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and quantum-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, worst-case peak quantum workspace is S_Q(N,s) = O(n^2) qubits, with n = ceil(log2 N) and an absolute constant. Its envelope B_Q(n) = n^2 has growth index exactly 0. This holds jointly with the stated time and classical-workspace bounds and full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "0",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [],
-          "nPower": "2",
-          "logPower": "0"
-        }
-      }
-    },
-    {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, for every N >= 2 and every s in Z/NZ, with n = ceil(log2 N) and k = n+2 tests per candidate, the total number Q(N,s) of fresh DCP source copies acquired on every execution branch is at most N(n+2), hence O(2^n n). The uniform bit-length envelope B_samples(n) = 2^n n has growth index exactly 1. This bound includes every failed test and discarded sample and holds jointly with the stated total-work and workspace bounds and unconditional full-secret success probability > 3/4.",
-      "score": {
-        "numerator": "1",
-        "denominator": "1"
-      },
-      "evidence": [
-        "proof.md"
-      ],
-      "structured": {
-        "version": "dcp-bounds-v4",
-        "comparator": "asymptotic-v1",
-        "scope": "dcp-cyclic-group-order",
-        "model": "dcp-uniform-clifford-t-bit-operations-v1",
-        "notation": "big-o",
-        "bound": {
-          "coefficient": "1",
-          "exponent": [
+            },
             {
-              "coefficient": "1",
-              "nPower": "1",
+              "coefficient": "-3",
+              "nPower": "1/2",
               "logPower": "0"
             }
           ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same LINSPACE-SUBGRID-EH algorithm and configuration in proof.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), worst-case peak allocated classical workspace on every execution branch is S_C(N,s) = O(n) bits with an absolute constant. Its envelope B_C(n) = n has growth index exactly 0. This holds jointly with the stated time, quantum-workspace, and sample bounds, clean-input error tolerance, and unconditional full-secret success probability > 3/4.",
+      "score": {
+        "numerator": "0",
+        "denominator": "1"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [],
           "nPower": "1",
           "logPower": "0"
         }
       }
     },
     {
-      "statement": "For the same exhaustive shift-testing algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
+      "statement": "For the same LINSPACE-SUBGRID-EH algorithm and configuration in proof.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), worst-case peak allocated quantum workspace on every execution branch is S_Q(N,s) = O(n) qubits with an absolute constant. Its envelope B_Q(n) = n has growth index exactly 0. This holds jointly with the stated time, classical-workspace, and sample bounds, clean-input error tolerance, and unconditional full-secret success probability > 3/4.",
+      "score": {
+        "numerator": "0",
+        "denominator": "1"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [],
+          "nPower": "1",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same LINSPACE-SUBGRID-EH algorithm and configuration in proof.md, for every integer N >= 2 and every s in Z/NZ, with n = ceil(log2 N), the total number Q(N,s) of fresh DCP source copies acquired on every execution branch -- including every discarded copy, failed test, and abort branch -- is Q(N,s) = O(2^{n - 3 n^{1/2}}). Its uniform bit-length envelope B_samples(n) = 2^{n - 3 n^{1/2}} has growth index exactly 1. This holds jointly with the stated total-work and linear workspace bounds, clean-input error tolerance, and unconditional full-secret success probability > 3/4.",
+      "score": {
+        "numerator": "1",
+        "denominator": "1"
+      },
+      "evidence": [
+        "proof.md"
+      ],
+      "structured": {
+        "version": "dcp-bounds-v4",
+        "comparator": "asymptotic-v1",
+        "scope": "dcp-cyclic-group-order",
+        "model": "dcp-uniform-clifford-t-bit-operations-v1",
+        "notation": "big-o",
+        "bound": {
+          "coefficient": "1",
+          "exponent": [
+            {
+              "coefficient": "1",
+              "nPower": "1",
+              "logPower": "0"
+            },
+            {
+              "coefficient": "-3",
+              "nPower": "1/2",
+              "logPower": "0"
+            }
+          ],
+          "nPower": "0",
+          "logPower": "0"
+        }
+      }
+    },
+    {
+      "statement": "For the same LINSPACE-SUBGRID-EH algorithm and configuration in proof.md, the proved fractional error tolerance is epsilon(n)=0: all Q source copies are independent ideal coset states. Under this promise, for every N and s, full-secret recovery succeeds with probability > 3/4 jointly with all four resource bounds. No positive corruption tolerance is asserted; this is not a proof that greater tolerance is impossible.",
       "evidence": [
         "proof.md"
       ],
